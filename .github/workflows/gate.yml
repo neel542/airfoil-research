@@ -1,0 +1,89 @@
+# gate: one CI check that applies the central reliability rules.
+# Master copy: ~/Documents/ava-local-only/engineering-rules/gate.yml
+# Every repo has the same file except the "Tests" step at the end.
+name: gate
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+      HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Work out what changed
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git rev-parse "$HEAD~1" 2>/dev/null || echo "$HEAD")
+          fi
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
+          echo "MB=$(git merge-base "$BASE" "$HEAD" 2>/dev/null || echo "$BASE")" >> "$GITHUB_ENV"
+
+      - name: Change record filled in
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          body = re.sub(r"<!--.*?-->", "", os.environ.get("BODY") or "", flags=re.S)
+          got = {}
+          for part in re.split(r"(?m)^##\s+", body)[1:]:
+              head, _, text = part.partition("\n")
+              got[head.strip().lower()] = re.sub(r"\s+", " ", re.split(r"(?m)^---", text)[0]).strip()
+          need = ["What", "Why", "Risk", "How to undo", "Proof it works"]
+          missing = [n for n in need if len(got.get(n.lower(), "")) < 3]
+          if missing:
+              print("::error::Fill in the change record in the PR description: " + ", ".join(missing))
+              sys.exit(1)
+          print("Change record complete.")
+          PY
+
+      - name: No secrets (gitleaks)
+        run: |
+          V=8.30.1
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v$V/gitleaks_${V}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v$V/gitleaks_${V}_checksums.txt"
+          sha256sum -c --ignore-missing "gitleaks_${V}_checksums.txt"
+          tar -xzf "gitleaks_${V}_linux_x64.tar.gz" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" git --log-opts="$BASE..$HEAD" --redact --no-banner --exit-code 1 .
+
+      - name: New migrations can be rolled back
+        run: |
+          bad=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if ! grep -qiE -- '--[[:space:]]*rollback' "$f"; then
+              echo "::error file=$f::New migration has no '-- rollback:' block with the SQL that undoes it"
+              bad=1
+            fi
+          done < <(git diff --name-only --diff-filter=A "$MB" "$HEAD" | grep -E '(^|/)migrations/.*\.sql$' || true)
+          exit $bad
+
+      - name: Size (warning only)
+        run: |
+          n=$(git diff --numstat "$MB" "$HEAD" | awk '$1 != "-" { s += $1 + $2 } END { print s + 0 }')
+          echo "Changed lines: $n"
+          if [ "$n" -gt 400 ]; then echo "::warning::$n changed lines. Split it unless it is generated content."; fi
+
+      # Tests: tests.yml runs pytest.
