@@ -69,12 +69,13 @@ The benchmark, in the order the scripts run:
    rule. All of them are in the plan file with their failures.
 
 Run any script from the repo root, for example `python benchmark/fit_error_model.py`.
-`pytest tests/` checks that every number in the paper still matches the data.
+`pytest tests/` checks the paper's headline numbers against the data files.
 
 ## New in January 2027
 
-Two questions, each tested on airfoils I had not used for it, with the pass rules written down first. The rules and
-every result, misses included, are in `plan/session-2027-01-01.md`.
+Two questions, each tested on airfoils I had not used for it, with the pass rules written down first. Claude, an AI
+assistant, wrote the rules and the scripts and ran them at my request. The rules and every result, misses included, are
+in `plan/session-2027-01-01.md`.
 
 - **How big must a promised drag saving be before you believe it?** When NeuralFoil promises under 5 percent less drag,
   the wind tunnel agrees about 60 percent of the time. At 10 to 20 percent it agrees about 90 percent of the time, and
@@ -83,10 +84,12 @@ every result, misses included, are in `plan/session-2027-01-01.md`.
   new sets of airfoils, but the second pass rests on only three stuck runs (`benchmark/session_stuck_in_stall.py`,
   `benchmark/session_stuck_vol5.py`).
 
-The second set of new wings comes from UIUC Volume 5, which states no licence, so its files are not in this copy. To
-re-run those two scripts, put the lift and drag files from https://m-selig.ae.illinois.edu/pd/pub/lsat/vol5/ in
-`data/uiuc_lsat_vol5/`, and the shapes on pages 317 to 337 of the Volume 5 report in `data/uiuc_vol5_coords.csv`
-(columns `shape,kind,x,y`).
+The 13 newer wings come from UIUC Volume 5, which states no licence, so its files are not in this copy. The 83 percent
+and the Volume 5 stall result therefore cannot be rebuilt from this copy alone. Four scripts need the files:
+`session_stuck_vol5.py`, `session_drag_vol5.py`, `session_stall_explore.py` and `session_xfoil_loops.py`. To run them, put
+the lift and drag files from https://m-selig.ae.illinois.edu/pd/pub/lsat/vol5/ in `data/uiuc_lsat_vol5/`. Then type the
+shapes on pages 317 to 337 of the Volume 5 report into `data/uiuc_vol5_coords.csv`, with the columns `shape,kind,x,y` and
+`design` or `measured` as the kind.
 
 ## What it produces
 
@@ -170,7 +173,7 @@ Two airfoils, A18 and BE50, are dropped from the statistics because the
 17-number Kulfan shape can't reproduce them to within 0.5% of chord. The
 other 55 fit to 0.01-0.2%, with the E387 at 0.15%. Even 0.15% matters. Run
 XFoil on the true E387 and on its Kulfan fit and you get ~3% difference in CL
-and 4-7% in CD, which is about half the E387 lift error and a third of the
+and 3-6% in CD, which is about half the E387 lift error and a third of the
 drag error. So the numbers below are pipeline errors, meaning shape fit plus
 network, and an upper bound on the network by itself.
 
@@ -314,7 +317,7 @@ summaries; raw files in `data/soartech8/`.
   NeuralFoil is *closer* to experiment than XFoil on 55% of points and has the
   lower mean error in every band (it smooths XFoil's scatter). Lift: 0.079 /
   0.082 / 0.011. The confidence score correlates with |XFoil − tunnel|
-  (r = −0.40) at least as strongly as with |NeuralFoil − XFoil| (−0.33): it
+  (r = −0.38) at least as strongly as with |NeuralFoil − XFoil| (−0.33): it
   flags where XFoil's solution is ill-conditioned, which is also where XFoil's
   physics is wrong. XFoil converges at only 56% of conditions with confidence
   < 0.5 vs 99% above 0.95. Figure `29`; `data/xfoil_decomposition*.csv`.
@@ -325,7 +328,7 @@ summaries; raw files in `data/soartech8/`.
   [10.3, 12.0] Princeton; L/D bias +15% [12, 18] in both; r(conf, |ΔCD/CD|)
   −0.43 [−0.50, −0.35] and −0.26 [−0.33, −0.20]; lift r includes zero in both.
   The one non-replicating statistic is the airfoil-level rank correlation
-  (−0.65 [−0.80, −0.46] vs −0.10 [−0.32, 0.15]), and the correlation anatomy
+  (−0.65 [−0.80, −0.46] vs −0.10 [−0.34, 0.14]), and the correlation anatomy
   shows why: 26% of the confidence variance is between airfoils in the UIUC
   set vs 7% in Princeton, so there the correlation lives entirely along the α
   sweep. Figure `30`; `data/clustered_statistics.csv`,
@@ -365,7 +368,7 @@ summaries; raw files in `data/soartech8/`.
   in that database reaches this rotor's Re 118k-475k. Doing this also found
   and fixed a silent inflow-bracket failure in the solver. Rerunning the whole
   test with **XFoil** filling the section table instead of NeuralFoil moves the
-  answer by 0.2-1.0 points, and the two disagree on thrust by a median 0.9%
+  answer by 0.1-0.9 points, and the two disagree on thrust by a median 1.2%
   point-by-point, so the residual is the blade-element model or the geometry,
   not the network's emulation of XFoil.
 - **Correlated or independent decides the answer.** 1,000 Monte Carlo draws

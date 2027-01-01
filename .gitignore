@@ -14,6 +14,10 @@ Xfoil/
 polar.txt
 # but airfoil coordinates under data/ are research inputs, not build output
 !data/**/*.dat
+# UIUC Volume 5 states no licence: its files stay on your own machine
+data/uiuc_lsat_vol5/
+data/uiuc_vol5_coords.csv
+data/session_drag_vol5_points.csv
 
 # Private contact lists and email drafts, never committed
 outreach/

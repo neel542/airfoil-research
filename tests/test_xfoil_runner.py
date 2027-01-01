@@ -86,6 +86,13 @@ def test_real_errors_surface(tmp_path):
         xr.run_sweep(str(tmp_path / "missing_dir"), 200e3, [0], timeout=5, xfoil=fake)
 
 
+def test_broken_xfoil_is_reported(tmp_path, capsys):
+    """A binary that fails must not pass for a sweep where nothing converged."""
+    fake = _fake_xfoil(tmp_path, "raise SystemExit(1)")
+    assert xr.run_sweep(str(tmp_path), 200e3, [0], timeout=5, xfoil=fake).empty
+    assert "exited with code 1" in capsys.readouterr().err
+
+
 def test_parse_polar_skips_headers(tmp_path):
     p = tmp_path / "polar.txt"
     p.write_text(POLAR_TEXT)

@@ -90,8 +90,8 @@ def run_sweep(workdir, Re, alphas, *, timeout, n_iter=300, n_crit=None,
              + ["PACC", "", "QUIT"])
     timed_out = False
     try:
-        subprocess.run([xfoil], input="\n".join(cmds) + "\n",
-                       capture_output=True, text=True, timeout=timeout, cwd=workdir)
+        done = subprocess.run([xfoil], input="\n".join(cmds) + "\n",
+                              capture_output=True, text=True, timeout=timeout, cwd=workdir)
     except subprocess.TimeoutExpired:
         timed_out = True   # a hung sweep is non-convergence; keep what it wrote
     df = parse_polar(os.path.join(workdir, polar))
@@ -99,4 +99,6 @@ def run_sweep(workdir, Re, alphas, *, timeout, n_iter=300, n_crit=None,
     if timed_out:
         print(f"    xfoil sweep at Re {Re:.0f} timed out after {timeout} s; "
               f"keeping {len(df)} converged points", file=sys.stderr)
+    elif done.returncode and df.empty:   # otherwise a broken XFoil looks like a sweep where nothing converged
+        print(f"    xfoil exited with code {done.returncode} at Re {Re:.0f} and wrote no points", file=sys.stderr)
     return df

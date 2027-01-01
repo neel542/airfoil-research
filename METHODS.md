@@ -174,9 +174,9 @@ errors correlate at r = 0.95; the explicitly computed centered simple-regression
 R² is 0.895. The network's contribution is < 4% in every Re band of both
 tunnels; NeuralFoil is closer to the tunnel than XFoil on 55% of points and
 has the lower mean error in every band. Lift: 0.079 / 0.082 / 0.011. The
-confidence score correlates with |XFoil − tunnel| (r = −0.40) at least as
+confidence score correlates with |XFoil − tunnel| (r = −0.38) at least as
 strongly as with |NeuralFoil − XFoil| (−0.33) or |NeuralFoil − tunnel|
-(−0.33): it flags where XFoil's solution is ill-conditioned, which is also
+(−0.32): it flags where XFoil's solution is ill-conditioned, which is also
 where XFoil's physics is wrong. Data `data/xfoil_decomposition*.csv`;
 `figures/29`.
 
@@ -190,7 +190,7 @@ results survive (e.g. mean drag error 12.3% [11.3, 13.4] UIUC, 11.1% [10.3,
 12.0] Princeton; L/D bias +15% [12, 18] in both; r(conf, |ΔCD/CD|) −0.43
 [−0.50, −0.35] and −0.26 [−0.33, −0.20]; r(conf, |ΔCL|) includes zero in
 both), except the airfoil-level rank correlation (−0.65 [−0.80, −0.46] UIUC;
-−0.10 [−0.32, 0.15] Princeton). Decomposing the confidence-drag correlation
+−0.10 [−0.34, 0.14] Princeton). Decomposing the confidence-drag correlation
 into between-airfoil, within-airfoil and within-polar parts shows why: in
 the UIUC set 26% of the confidence variance is between airfoils and the
 between-airfoil r is −0.69; in the Princeton set only 7% is, the
@@ -296,7 +296,7 @@ propellers of 6.75 in pitch and steeper, and is reported per point as
 drives a 38° root through the solver. `rotor/validate_bemt.py --xfoil` repeats the whole test with the section table
 filled by XFoil (n_crit 9, free transition) on the same Kulfan geometry, 69
 angles from −10° to 24° × 36 Reynolds rows from 15k to 300k, rows with under
-40% convergence dropped. Inside the window the 9 in results shift by 0.1–1.0
+40% convergence dropped. Inside the window the 9 in results shift by 0.1–0.9
 points (thrust bias +0.5→+0.4%, power bias +3.8→+4.7%, mean absolute 8.7→9.0
 and 12.7→13.7%), and point by point the two section models differ on thrust
 by a median 1.2%, so the residual is not the network's emulation of XFoil.

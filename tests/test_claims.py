@@ -282,8 +282,8 @@ def test_every_data_input_is_tracked():
     for dirpath, _, names in os.walk(DATA):
         for n in names:
             rel = os.path.relpath(os.path.join(dirpath, n), ROOT)
-            # Volume 5 states no licence, so its drag files and the table made from them are not shipped
-            held = rel.startswith("data/uiuc_lsat_vol5/") and rel.endswith("_drag.dat") or rel == "data/session_drag_vol5_points.csv"
+            # Volume 5 states no licence, so its files and the table made from its drag points are not shipped
+            held = rel.startswith("data/uiuc_lsat_vol5/") or rel in ("data/uiuc_vol5_coords.csv", "data/session_drag_vol5_points.csv")
             if not n.startswith(".") and not held and rel not in tracked:
                 untracked.append(rel)
     assert not untracked, "untracked files under data/: " + ", ".join(sorted(untracked))
