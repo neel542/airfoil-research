@@ -321,6 +321,8 @@ Against what was written down:
 - P4 (both within-polar correlations under 0.15): false. Inside a polar, the size of the leftover error
   correlates -0.22 with the suction-side transition location and -0.17 with how fast transition moves.
   Where transition sits well forward, or is moving fast, the error is larger.
+  Correction, 2 January 2027: the second half of that sentence has the direction backwards. A correlation of
+  -0.17 means the error is larger where transition moves SLOWLY with angle. The numbers themselves stand.
 - P5 (noise under 15 percent of within-polar variance): true, about 5 percent. Two repeat runs of one model
   differ by 3.7 percent, which is a single-measurement noise of about 0.033 in log units, against a
   leftover within-polar sd of about 0.14. Measurement noise is not what is left over. (Only two model pairs

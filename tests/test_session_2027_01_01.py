@@ -117,3 +117,27 @@ def test_mack_n_crit_does_not_lower_the_error():
     t = pd.read_csv(ROOT / "data/session_review_checks.csv")
     e = t[t.part == "Mack n_crit"].set_index("group").value
     assert [round(e[k], 1) for k in ("n_crit 9", "Mack, above 0.01 Hz", "Mack, above 1 Hz")] == [11.1, 12.8, 19.2]
+
+
+def test_zero_bias_n_crit_rises_with_speed():
+    t = pd.read_csv(ROOT / "data/session_review_checks.csv")
+    n = t[t.part == "zero-bias n_crit"].set_index("group").value
+    assert round(n["Princeton, 250 to 400k"] - n["Princeton, 40 to 80k"], 1) == 3.4
+    assert round(n["UIUC, 400 to 550k"] - n["UIUC, 80 to 130k"], 1) == 3.8
+
+
+def test_confidence_follows_both_errors():
+    """Ordinary correlation cannot tell the two links apart, and rank correlation favours the copying error."""
+    from session_review_checks import confidence_links
+    x = pd.read_csv(ROOT / "data/xfoil_decomposition.csv")
+    got = {(method, name): v for method, name, _, *v in confidence_links(x, boots=20)}
+    pairs = [(m, e) for m in ("pearson", "spearman") for e in ("XFoil against tunnel", "NeuralFoil against XFoil")]
+    assert [round(got[k][0], 2) for k in pairs] == [-0.40, -0.33, -0.21, -0.41]
+    t = pd.read_csv(ROOT / "data/session_review_checks.csv")
+    d = t[t.part.eq("confidence follows") & t.group.eq("difference")].set_index("what")
+    assert d.low["pearson"] < 0 < d.high["pearson"] and d.low["spearman"] > 0
+
+
+def test_e387_shape_description_shift():
+    t = pd.read_csv(ROOT / "data/e387_fit_check.csv")
+    assert t.mean_abs_dCL_pct.between(2, 3).all() and t.mean_abs_dCD_pct.between(3, 5.1).all()

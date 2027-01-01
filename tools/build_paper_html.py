@@ -144,7 +144,7 @@ FIGURE_INSERTS = [
          "1,000 Monte Carlo draws of the measured error through the rotor, with the "
          "error correlated along the blade and independent along it."),
     ]),
-    ("built article moves thrust by 3 percent.", [
+    ("the built article moves thrust by 4 percent.", [
         ("36_bemt_validation.png",
          "Figure 19. The rotor solver against 14 measured UIUC propellers whose "
          "section is known exactly (SDA1075). Left and centre: thrust and power "
@@ -156,11 +156,11 @@ FIGURE_INSERTS = [
          "below Re 40,000 the comparison is dominated by the section polar rather "
          "than the solver."),
     ]),
-    ("cares about drag.", [
+    ("the structure only through the total weight.", [
         ("34_weight_amplification.png",
          "Figure 20. Left: the take-off mass that closes the design loop, against the "
          "section drag error carried into it. Right: the same three cases as a chain. "
-         "The closure loop roughly doubles the hover-power error, and take-off weight "
+         "The closure loop more than doubles the hover-power error, and take-off weight "
          "still moves about two thirds of a percent per percent of section drag."),
     ]),
     ("propagate into the 1.7.", [
@@ -172,7 +172,7 @@ FIGURE_INSERTS = [
          "11.7 percent section drag error climbs with it, to 1.7 times the hover "
          "value."),
     ]),
-    ("the two extremes are shown in the figure.", [
+    ("the lower surface shifts by up to 2.7 percent of chord.", [
         ("20_trust_vs_performance.png",
          "Figure 22. The confidence-aware optimizer. Left: worst-case L/D against "
          "mean confidence as the weight w_conf is turned up; the first step, from "

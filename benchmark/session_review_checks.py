@@ -7,6 +7,9 @@ Numbers that two reviews of the journal draft (1 January 2027) asked for. Nothin
   3. NeuralFoil's error minus the disagreement between the archives, on the same points.
   4. The favourite of ten in the ranking test, with intervals.
   5. Princeton drag error when n_crit follows that tunnel's own turbulence through Mack's correlation.
+  6. The n_crit that removes the mean drag bias, by tunnel and Reynolds band.
+  7. Does confidence follow XFoil's error against the tunnel more closely than NeuralFoil's difference from XFoil?
+  8. L/D bias below and above Re 80,000, and how far two builds of one Princeton airfoil differ in drag.
 
 Inputs : data/session_matched_cl_points.csv, data/cross_tunnel_comparison.csv, data/soartech8_neuralfoil_validation.csv,
          data/uiuc_lsat (file headers), data/xfoil_decomposition.csv, data/session_ncrit_grid.npz
@@ -21,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from session_ncrit_re import interp_cd
-from session_who_wins import DATA, curves, favourite
+from session_who_wins import DATA, curves, favourite, pairs
 
 N_BOOT = 2000
 
@@ -75,6 +78,34 @@ def mack_error(x):
     return p.sum(), out
 
 
+def zero_bias_n(x):
+    """(tunnel, band, points, n_crit at which the mean drag bias crosses zero)."""
+    logcd, n = np.log(np.load(os.path.join(DATA, "session_ncrit_grid.npz"))["cd"].astype(float)), np.arange(3, 15.001, 0.05)
+    edges = (40e3, 80e3, 130e3, 180e3, 250e3, 400e3, 550e3)
+    for tunnel in ("Princeton", "UIUC"):
+        for lo, hi in zip(edges, edges[1:]):
+            k = ((x.tunnel == tunnel) & (x.Re >= lo) & (x.Re < hi)).to_numpy()
+            if k.any():
+                bias = np.array([(interp_cd(logcd[k], np.full(k.sum(), v)) / x.WT_CD[k].to_numpy() - 1).mean() for v in n])
+                i = np.flatnonzero((bias[:-1] < 0) & (bias[1:] >= 0))[0]
+                yield tunnel, f"{lo / 1e3:.0f} to {hi / 1e3:.0f}k", int(k.sum()), np.interp(0, bias[i:i + 2], n[i:i + 2])
+
+
+def confidence_links(x, boots=300):
+    """(measure, quantity, points, correlation with confidence, low, high) on converged points with |CL| > 0.1."""
+    x = x[x.XF_CD.notna() & (x.WT_CL.abs() > 0.1)]
+    e = pd.DataFrame({"airfoil": x.airfoil, "conf": x.NF_conf, "XFoil against tunnel": (x.XF_CD / x.WT_CD - 1).abs(),
+                      "NeuralFoil against XFoil": (x.NF_CD / x.XF_CD - 1).abs()})
+    groups, rng = [g for _, g in e.groupby("airfoil")], np.random.default_rng(0)
+    draws = [pd.concat([groups[i] for i in rng.integers(0, len(groups), len(groups))]) for _ in range(boots)]
+    for method in ("pearson", "spearman"):
+        both = lambda q: q[e.columns[2:]].corrwith(q.conf, method=method).to_numpy()
+        value, boot = both(e), np.array([both(q) for q in draws])
+        for k, name in enumerate(e.columns[2:]):
+            yield method, name, len(e), value[k], *np.percentile(boot[:, k], [2.5, 97.5])
+        yield method, "difference", len(e), value[0] - value[1], *np.percentile(boot[:, 0] - boot[:, 1], [2.5, 97.5])
+
+
 def main():
     rows = []
     add = lambda part, group, what, n, v, scale=100: rows.append((part, group, what, n, *(scale * x for x in v)))
@@ -110,6 +141,20 @@ def main():
     n, errors = mack_error(x)
     for name, e in errors.items():
         add("Mack n_crit", name, "mean drag error, Princeton", int(n), (e, np.nan, np.nan), 1)
+    for tunnel, band, n, v in zero_bias_n(x):
+        add("zero-bias n_crit", f"{tunnel}, {band}", "n_crit", n, (v, np.nan, np.nan), 1)
+    for method, name, n, *v in confidence_links(x):
+        add("confidence follows", name, method, n, v, 1)
+    lift = x[x.WT_CL > 0.2].assign(bias=lambda q: (q.NF_CL / q.NF_CD) / (q.WT_CL / q.WT_CD) - 1)
+    for name, m in {"Re below 80,000": lift.Re < 80e3, "Re 80,000 up": lift.Re >= 80e3}.items():
+        add("L/D bias", name, "mean", int(m.sum()), interval(lift[m], ["bias"], "airfoil"))
+    model = x[x.tunnel == "Princeton"].groupby("polar").geom_key.first()
+    q = curves(x[x.tunnel == "Princeton"])
+    q["airfoil"] = q.airfoil + "|" + q.polar.map(model)
+    p = pairs(q)
+    a, b = p.a.str.rsplit("|", n=1).str, p.b.str.rsplit("|", n=1).str
+    again = p.wt[(a[0] == b[0]) & (a[1] != b[1])].abs()
+    add("same airfoil, another build", "Princeton", "median drag difference", len(again), (again.median(), np.nan, np.nan))
     t = pd.DataFrame(rows, columns="part group what n value low high".split())
     t.to_csv(os.path.join(DATA, "session_review_checks.csv"), index=False)
     print(t.round(1).to_string(index=False))

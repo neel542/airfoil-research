@@ -23,16 +23,16 @@ multi-objective, build-tolerant airfoil optimization with **AeroSandbox**
 **What came out.** NeuralFoil's drag is off by 11-12% on average and 8% in a
 typical case, and its lift by 0.07-0.09. Both tunnels agree. At Re = 60k the
 drag error grows to 17-22%. But almost none of that is the network's fault.
-XFoil misses the same points by 12%, and the network differs from XFoil by
+Over all points XFoil misses by 12%, and the network differs from XFoil by
 only 2.8%. It even lands closer to the tunnel than XFoil does, on 55% of
 points. A one-to-one nearest-polar comparison between the two archives differs
 by 10.9% in drag, but that includes model-build and data-reduction differences
 and is not a tunnel-reproducibility ceiling.
 The confidence score warns about drag, and about XFoil's physics, but not
-about lift. Carried into a rotor, the error arrives divided by three, because
-two thirds of hover power is induced and untouchable. Close the design loop
-and the power error doubles again, but take-off weight still moves only 0.63%
-per percent of section drag.
+about lift. Carried into a rotor, the error arrives cut to about two fifths,
+because 63% of hover power is induced and untouchable. Close the design loop
+and the power error more than doubles again, but take-off weight still moves
+only about two thirds of a percent per percent of section drag.
 
 Full paper: `PAPER.md` or `PAPER.html`. Short version: `SUMMARY.md`. Methods:
 `METHODS.md`.
@@ -63,8 +63,8 @@ The benchmark, in the order the scripts run:
 7. **Try to fix the error, with the rules written first:** `benchmark/testbench.py` (the fixed
    bench), `benchmark/drag_correction.py`, `benchmark/residual_scatter.py`,
    `benchmark/nf_boundary_layer.py` then `benchmark/bl_state_experiment.py`,
-   `benchmark/bl_error_bar_experiment.py`, and `benchmark/drag_correction_figure.py`. The best correction
-   takes 11.7 to 10.5 percent mean drag error with whole airfoils held out, but on airfoil-disjoint
+   `benchmark/bl_error_bar_experiment.py`, and `benchmark/drag_correction_figure.py`. The
+correction kept (A) takes 11.7 to 10.5 percent mean drag error with whole airfoils held out, but on airfoil-disjoint
    cross-tunnel splits it carries from UIUC to Princeton and not reliably back, so it fails its written
    rule. All of them are in the plan file with their failures.
 
@@ -164,16 +164,16 @@ this benchmark checks it against the UIUC Low-Speed Airfoil Tests archive
 (Selig et al. 1995, 1996; Lyon et al. 1998; Selig & McGranahan 2004), which
 publishes its tables as plain text.
 
-Every airfoil in Volumes 1-4 with a shape in the AeroSandbox database is
-included, in its plain form with no flaps or gurney flaps. That's **57
-airfoils, 91 files, 5,441 drag points and 21,462 lift points, Re 30k-500k**.
+Every airfoil in Volumes 1-4 with drag data and a shape in the AeroSandbox
+database is included, in its plain form with no flaps or gurney flaps. That's **57
+airfoils, 94 files, 5,441 drag points and 21,462 lift points, Re 30k-500k**.
 Clean runs and trip-strip runs stay separate.
 
 Two airfoils, A18 and BE50, are dropped from the statistics because the
 17-number Kulfan shape can't reproduce them to within 0.5% of chord. The
 other 55 fit to 0.01-0.2%, with the E387 at 0.15%. Even 0.15% matters. Run
-XFoil on the true E387 and on its Kulfan fit and you get ~3% difference in CL
-and 3-6% in CD, which is about half the E387 lift error and a third of the
+XFoil on the true E387 and on its Kulfan fit and you get ~3% difference in
+CL and 3-5% in CD (`benchmark/e387_fit_check.py`), which is about half the E387 lift error and a third of the
 drag error. So the numbers below are pipeline errors, meaning shape fit plus
 network, and an upper bound on the network by itself.
 
@@ -182,7 +182,7 @@ network, and an upper bound on the network by itself.
 | Re | n | mean ΔCL | drag error, mean / median | drag bias | confidence |
 |---:|---:|---:|---:|---:|---:|
 | 60k | 565 | 0.084 | 22% / 15% | +13% | 0.92 |
-| 100k | 1,105 | 0.085 | 14% / 10% | +2% | 0.91 |
+| 100k | 1,105 | 0.085 | 14% / 10% | +2% | 0.90 |
 | 200k | 1,183 | 0.071 | 10% / 7% | 0% | 0.91 |
 | 300-400k | 1,187 | 0.061 | 10% / 7% | −4% | 0.91 |
 | 400-500k | 388 | 0.049 | 9% / 7% | −7% | 0.95 |
@@ -206,7 +206,7 @@ network, and an upper bound on the network by itself.
   trip at 25-68% chord: there free transition over-predicts drag by 6%, and
   forcing it moves the bias to −6% without lowering the error (13% → 15%).
 - **Through stall** (`benchmark/uiuc_stall_validation.py`, 298 clean lift sweeps past
-  CLmax, Re 30k-500k): CLmax over-predicted by 0.06 (~6%); stall angle within
+  CLmax, Re 30k-500k): CLmax over-predicted by 0.06 (~5%); stall angle within
   ~1.5° (NeuralFoil ~1° early); past stall the CL error nearly doubles while
   confidence drops 0.89 → 0.52; CM off by 0.013 (~20% of typical) on the 145
   runs with a measured CM (the Vol 1-2 lift files hold one constant CM per run,
@@ -278,8 +278,8 @@ leading edges, high turbulence and mixed setups (718 points) are dropped. All
   `data/cross_tunnel_*.csv`.
 - **Measured vs design geometry.** The 56 models with both coordinate sets
   deviate from their design by 0.22% chord RMS typically (max 0.68%, E387B),
-  i.e. the 0.5% build-error scale assumed in the manufacturing study is
-  realistic. Running NeuralFoil on the measured shape lowers drag error from
+  so the 0.5% build-error scale assumed in the manufacturing study is a
+harsh case: 3 of the 56 models exceed it. Running NeuralFoil on the measured shape lowers drag error from
   12.8% to 11.1% and lift error from 0.091 to 0.081 (46 of 56 models improve);
   the shape change alone moves NeuralFoil's drag by 5% and lift by 0.03.
   Figure `28`; `data/soartech8_geometry_effect.csv`.
@@ -288,12 +288,12 @@ leading edges, high turbulence and mixed setups (718 points) are dropped. All
   strip sits near natural transition; forcing transition still cuts drag error
   13.5% → 11.8% and lift error 0.084 → 0.071.
 - **Stall** (115 clean lift sweeps past CLmax at Re ≥ 55k, 36 airfoils): CLmax
-  over-predicted by 0.11 (UIUC 0.06), stall angle within ~1.3°. At Re 20-50k
+  over-predicted by 0.11 (UIUC 0.06), stall angle within ~1.3°. At Re 19-40k
   (MB253515) NeuralFoil finds no stall before 20°.
 - **Confidence.** Point level replicates at the extremes (30% drag error below
   0.5, 10% above 0.95; lift r = −0.03) but is weaker in between (r = −0.26 vs
   −0.43, flat middle bins) and the **airfoil-level rank correlation does not
-  replicate** (−0.08, n.s., vs −0.65): 89% of Princeton points sit above 0.95.
+  replicate** (−0.08 over the 68 models, n.s., vs −0.65): 89% of Princeton points sit above 0.95.
   The score separates trusted from untrusted drag; it is not a fine-grained
   error estimate.
 
@@ -316,15 +316,17 @@ summaries; raw files in `data/soartech8/`.
   network's own part is < 4% in every Re band of both tunnels, including 60k.
   NeuralFoil is *closer* to experiment than XFoil on 55% of points and has the
   lower mean error in every band (it smooths XFoil's scatter). Lift: 0.079 /
-  0.082 / 0.011. The confidence score correlates with |XFoil − tunnel|
-  (r = −0.38) at least as strongly as with |NeuralFoil − XFoil| (−0.33): it
-  flags where XFoil's solution is ill-conditioned, which is also where XFoil's
-  physics is wrong. XFoil converges at only 56% of conditions with confidence
+  0.082 / 0.011. The confidence score follows both parts on attached-flow
+  points: |XFoil − tunnel| (r = −0.40) and |NeuralFoil − XFoil| (−0.33). Those
+  two cannot be told apart, and by rank it follows the second more closely
+  (−0.41 against −0.21). It flags where XFoil's solution is ill-conditioned,
+  which is also where XFoil's physics is wrong. XFoil converges at only 56% of
+  conditions with confidence
   < 0.5 vs 99% above 0.95. Figure `29`; `data/xfoil_decomposition*.csv`.
 - **Clustered intervals.** Points within a polar are one α sweep and are not
   independent; the independent unit is the airfoil. An airfoil-cluster
-  bootstrap (B = 2,000) gives 95% intervals **2-5× wider** than the naive point
-  bootstrap. Everything survives: drag error 12.3% [11.3, 13.4] UIUC, 11.1%
+  bootstrap (B = 2,000) gives 95% intervals **1.3-5× wider** than the naive
+point bootstrap. Everything survives: drag error 12.3% [11.3, 13.4] UIUC, 11.1%
   [10.3, 12.0] Princeton; L/D bias +15% [12, 18] in both; r(conf, |ΔCD/CD|)
   −0.43 [−0.50, −0.35] and −0.26 [−0.33, −0.20]; lift r includes zero in both.
   The one non-replicating statistic is the airfoil-level rank correlation
@@ -369,7 +371,7 @@ summaries; raw files in `data/soartech8/`.
   and fixed a silent inflow-bracket failure in the solver. Rerunning the whole
   test with **XFoil** filling the section table instead of NeuralFoil moves the
   answer by 0.1-0.9 points, and the two disagree on thrust by a median 1.2%
-  point-by-point, so the residual is the blade-element model or the geometry,
+point-by-point inside that window, so the residual is the blade-element model or the geometry,
   not the network's emulation of XFoil.
 - **Correlated or independent decides the answer.** 1,000 Monte Carlo draws
   per case, error drawn from the fitted Gamma model at each station's own
@@ -520,7 +522,7 @@ Two findings worth their own line:
    not validate either design against physical flow.
 
 Practical upshot: trust the surrogate for cruise/climb design points; re-check
-low-Re and near-zero-lift conditions, and any finalist as aggressive as
+low-Re conditions, and any finalist as aggressive as
 `B_nominal`, in XFoil or wind tunnel. Figures: `10_trust_map.png`,
 `11_envelope_polars.png`; data in `data/xfoil_validation_envelope.csv`.
 
@@ -547,7 +549,8 @@ Two example missions show the dial producing genuinely different airfoils:
 
 | Mission | Objectives (priority) | Mfg-robust | Result |
 |---------|-----------------------|:----------:|--------|
-| `delivery_drone` | efficiency + **safety + quiet** (overflies people) | yes (~0.5% chord) | 9.5% thick, CLmax 1.91, worst-case L/D 41; **XFoil 9/9, gap 1.2 L/D** |
+| `delivery_drone` | efficiency + **safety + quiet** (overflies people) | yes (~0.5% chord) | 9.5% thick, CLmax 1.91, worst-case
+L/D 41.5; **XFoil 9/9, gap 1.2 L/D** |
 | `small_turbine` | efficiency + **structure** (thick blade) | no (molded) | **18.0% thick** (the upper bound), worst-case L/D 50; XFoil 7/9 at Re 350k (no convergence at 1° and 4°), gap 1.5 L/D |
 
 Same code, opposite designs: the drone is thin/quiet/forgiving, the turbine is
@@ -599,7 +602,8 @@ python rotor/rotor_uncertainty.py         # the drag error through a hover rotor
 python rotor/rotor_uncertainty.py --explore     # just the rotor sizing sweep
 python rotor/rotor_uncertainty.py --from-cache  # redo the closure and figures, reuse the Monte Carlo
 python rotor/validate_bemt.py             # the solver against 14 measured UIUC propellers (~2 min); --xfoil for the XFoil split
-python rotor/hover_lowre_validation.py    # the solver against 327 measured hover rotors (Harris 2020), zero thrust, and a swirl estimate (~2 min)
+python rotor/hover_lowre_validation.py    # the solver against 327 measured
+hover points on 15 rotors (Harris 2020), zero thrust, and a swirl estimate (~2 min)
 python benchmark/langley_ltpt_parse.py       # NASA Langley LTPT E387 table (TM-4062 Table B1) read off the scanned pages
                                               # needs poppler (pdftotext, pdfimages): brew install poppler, or apt install poppler-utils
 python benchmark/ltpt_neuralfoil_validation.py # NeuralFoil against the E387 in a third tunnel
@@ -614,8 +618,8 @@ python tools/rebuild_all_figures.py       # figures 1-32, from the saved CSVs
 New to the project? Start with [`tutorial.ipynb`](tutorial.ipynb) - it designs an
 airfoil for a mission you specify in a few seconds and explains each step.
 True-XFoil validation is optional and needs an `xfoil` binary (see
-[THIRD_PARTY_XFOIL.md](THIRD_PARTY_XFOIL.md)); everything else runs with
-`requirements.txt` alone. Licensed MIT (see [LICENSE](LICENSE)).
+[THIRD_PARTY_XFOIL.md](THIRD_PARTY_XFOIL.md)); the Langley parser also needs
+poppler, and everything else runs with `requirements.txt` alone. Licensed MIT (see [LICENSE](LICENSE)).
 
 ## Outputs
 

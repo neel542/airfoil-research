@@ -118,3 +118,23 @@ favourite of ten,Princeton,truly the best,54,43.74528301886792,39.07454375981162
 Mack n_crit,n_crit 9,"mean drag error, Princeton",4702,11.103831032910644,,
 Mack n_crit,"Mack, above 0.01 Hz","mean drag error, Princeton",4702,12.798776283901603,,
 Mack n_crit,"Mack, above 1 Hz","mean drag error, Princeton",4702,19.201238370472197,,
+zero-bias n_crit,"Princeton, 40 to 80k",n_crit,759,7.332329470769699,,
+zero-bias n_crit,"Princeton, 80 to 130k",n_crit,1047,8.53463418618982,,
+zero-bias n_crit,"Princeton, 130 to 180k",n_crit,796,8.786119175492857,,
+zero-bias n_crit,"Princeton, 180 to 250k",n_crit,1142,9.448580313099198,,
+zero-bias n_crit,"Princeton, 250 to 400k",n_crit,958,10.75646981440787,,
+zero-bias n_crit,"UIUC, 40 to 80k",n_crit,565,7.101841266090155,,
+zero-bias n_crit,"UIUC, 80 to 130k",n_crit,970,8.62092151206977,,
+zero-bias n_crit,"UIUC, 130 to 180k",n_crit,313,9.261629019324133,,
+zero-bias n_crit,"UIUC, 180 to 250k",n_crit,1005,9.149436313174274,,
+zero-bias n_crit,"UIUC, 250 to 400k",n_crit,1187,10.46774387301532,,
+zero-bias n_crit,"UIUC, 400 to 550k",n_crit,388,12.459649567703279,,
+confidence follows,XFoil against tunnel,pearson,7921,-0.39762792399213565,-0.4559364212144344,-0.32990028183525083
+confidence follows,NeuralFoil against XFoil,pearson,7921,-0.32984448968268776,-0.4885091309557793,-0.25424713481831746
+confidence follows,difference,pearson,7921,-0.06778343430944789,-0.15548401002488443,0.07585163867175765
+confidence follows,XFoil against tunnel,spearman,7921,-0.2103940389494093,-0.24801764140915708,-0.16065096466809686
+confidence follows,NeuralFoil against XFoil,spearman,7921,-0.4126256032784452,-0.447280590670217,-0.3780697467150273
+confidence follows,difference,spearman,7921,0.2022315643290359,0.15612654215163807,0.25735101635057533
+L/D bias,"Re below 80,000",mean,916,4.073019815433304,0.36131324891746197,7.907324682659245
+L/D bias,"Re 80,000 up",mean,5800,16.80229351645981,14.70870960118753,19.01122257541454
+"same airfoil, another build",Princeton,median drag difference,606,4.1832819551475,,

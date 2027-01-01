@@ -241,7 +241,7 @@ def test_paper_section_3_10_numbers_match_the_data():
     sp = e[e.analysis == "4 within-polar spearman of |residual| with"].set_index("item").value
     assert abs(sp["xs"] + 0.22) < 0.005 and abs(sp["jump_s"] + 0.17) < 0.005
     assert abs(e[e.analysis.str.startswith("5 share")].value.iloc[0] - 0.05) < 0.01
-    for text in ["correlation of −0.22", "moving fast, −0.17", "about 5 percent of the scatter inside a polar", "3.7 percent in drag"]:
+    for text in ["correlation of −0.22", "transition moves slowly with angle, −0.17", "about 5 percent of the scatter inside a polar", "3.7 percent in drag"]:
         quoted(text)
 
     # error bar

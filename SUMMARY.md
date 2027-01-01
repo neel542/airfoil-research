@@ -1,13 +1,13 @@
 # The short version
 
-Plain language. Same numbers as the paper, and the test suite checks the main
-ones against the data files.
+Plain language. Same numbers as the paper, and the test suite checks the
+paper's headline numbers against the data files.
 
 ## The problem
 
 Small drones and rooftop wind turbines fly slowly, and slow air misbehaves.
 A thin sheet of air near the wing lifts off the surface and curls into a
-bubble. That bubble is where most of the drag comes from.
+bubble. That bubble can add a lot of drag.
 
 To find a good wing shape you have to try thousands of them. A real physics
 solver is way too slow for that, so the field reaches for NeuralFoil
@@ -113,8 +113,8 @@ doubles.
 
 And yet the take-off weight, which is the thing you were actually sizing,
 moves less than the drag error did: about two thirds of a percent for every
-percent of drag uncertainty. Payload and structure make up most of the
-aircraft and neither of them cares about drag.
+percent of drag uncertainty. Payload and structure make up more than half of
+the aircraft, and drag reaches the structure only through the total weight.
 
 Both halves matter. Read only the weight number and you'd think the error was
 harmless. Read only the doubling and you'd panic. In grams, for a 15.7 kg
@@ -126,12 +126,13 @@ be the part closest to the hub, because that's where the air moves slowest,
 and slow air is exactly where this model struggles. The tip is fine.
 
 And hovering, it turns out, is the easy case. Fly the same rotor forward and
-the friction share of the power climbs from 41 percent to 68, because the
+the friction share of the power climbs from 41 percent (this model puts hover
+a little higher than the third above) to 68, because the
 blade is doing less work pushing air down and more work dragging itself
 through the air. The same drag error hurts 1.7 times as much at 14 metres per
-second as it does hovering. Worse, that's almost exactly the speed the
-aircraft would choose to cruise at, because it's the cheapest. The speed you'd
-pick for endurance is the speed where this uncertainty bites hardest.
+second as it does hovering. Worse, that's close to the speed that keeps the
+aircraft in the air longest. The speed you'd pick for endurance is almost the
+speed where this uncertainty bites hardest.
 
 ## Can the error be fixed?
 
@@ -149,15 +150,16 @@ Re = 150,000. A first run looked better in both directions because the
 teaching tunnel kept 15 wings that the other tunnel had also measured.
 
 Then came six more ways of doing better, each written down with a prediction
-before it was run. Adding the wing's shape made it worse from one tunnel to
-the other. So did adding NeuralFoil's own confidence. Using the correction
-only at slow speeds was no better. Letting it bend more added a tenth of a
+before it was run. Adding the wing's shape made it worse from Illinois to
+Princeton and hardly changed it the other way. So did adding NeuralFoil's own
+confidence. Using the correction only at slow speeds helped one way and hurt
+the other. Letting it bend more added a tenth of a
 point. Feeding it NeuralFoil's own picture of the boundary layer helped a
 little when the two tunnels were mixed and not reliably from one to the other.
 A model for the size of the error, using the same picture, did no better than
 the one already published.
 
-The reason is in what's left. Nearly four fifths of the error after the
+The reason is in what's left. Nearly four fifths of the spread after the
 correction is scatter inside a single run, the same wing at the same speed,
 angle to angle. It isn't measurement noise, it isn't the wing's shape, and no
 smooth curve of speed and lift reaches it. Going further probably needs
