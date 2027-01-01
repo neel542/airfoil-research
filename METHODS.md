@@ -116,9 +116,11 @@ conditions.
 absolute lift error 0.072 (0.066 below 5% camber, 0.113 above); drag error 12%
 mean, 8% median, degrading to 22% / 15% at Re = 60k where drag is
 over-predicted by ~13%; L/D typically 15% off and over-predicted by 15% on
-average. With transition forced at the trip, the drag under-prediction on 885
-tripped runs falls from 15% to 6% (19% to 2% on the precisely documented 2004
-runs). `analysis_confidence` is a calibrated indicator of **drag** error (32%
+average. With transition forced at the trip, the drag under-prediction on 643
+points tripped on both surfaces near the leading edge (13 airfoils) falls from
+23% to 6% (19% to 2% on the precisely documented 2004 runs). On 242 points with
+a single upper-surface trip at 25-68% chord, forcing transition moves the drag
+bias from +6% to −6% and does not lower the error. `analysis_confidence` is a calibrated indicator of **drag** error (32%
 below 0.5, 9% above 0.95; r = −0.43, same sign in every Re band; airfoil-level
 rank correlation −0.65) and carries no information about lift error (r = 0.00).
 For the E387 alone, lift is within ~5% from Re = 200k up (11% at 100k) and
@@ -132,11 +134,13 @@ post-stall CL error nearly doubles while confidence halves
 **Replication in a second tunnel.** The same benchmark is run on the Princeton
 *Airfoils at Low Speeds* data set (Selig, Donovan & Fraser 1989; SoarTech 8):
 54 airfoils / 68 models, 4,702 clean and 1,744 tripped drag-polar points at
-Re = 60k-300k, parsed from the archive's `Stec8.zip` (`benchmark/soartech8_parse.py`).
+Re = 60k-300k, parsed from the archive's `Stec8.zip` (`benchmark/soartech8_parse.py`;
+the flat plate's 35 clean points have no coordinates, flap and mixed-setup blocks
+are dropped; the 135 lift files run from Re = 19k to 302k).
 That set also publishes profiler-measured coordinates of the actual models, so
 NeuralFoil is run on both the design and the as-built shape (Kulfan refit of
-each; all 68 fit to < 0.07% chord). Because the tunnel's turbulence level is
-undocumented, n_crit is swept over 5-11 (9 is best: 11.1% vs 11.3 / 13.0 /
+each; all 68 fit to < 0.07% chord). The tunnel's printed turbulence (*Airfoils at
+Low Speeds*, p. 6) rises as it slows and does not give one n_crit, so n_crit is swept over 5-11 (9 is best: 11.1% vs 11.3 / 13.0 /
 20.8%). *Results:* drag error 11% mean / 8% median, L/D 15% typical and +15%
 biased, lift 0.086 with the same +0.04-0.05 bias, i.e. the UIUC numbers
 replicate. On the 15 airfoils common to both archives, each Princeton polar is
@@ -150,7 +154,7 @@ data reduction differ. As-built deviations are 0.22% chord RMS typically (max
 0.091 → 0.081, and the shape change alone moves NeuralFoil's drag by 5%. The
 point-level confidence result replicates at the extremes (30% → 10%) but the
 airfoil-level rank correlation does not (−0.08, n.s.). CLmax is over-predicted
-by 0.11 on 114 lift sweeps. Script `benchmark/soartech8_neuralfoil_validation.py`; data
+by 0.11 on 115 lift sweeps. Script `benchmark/soartech8_neuralfoil_validation.py`; data
 `data/soartech8_*.csv`, `data/cross_tunnel_*.csv`; `figures/26-28`.
 
 **Decomposition against XFoil.** NeuralFoil emulates XFoil, so its error
@@ -184,7 +188,7 @@ all their points (B = 2,000, seed 0), alongside the naive point bootstrap
 (`benchmark/clustered_statistics.py`). Clustered intervals are 2-5× wider; all headline
 results survive (e.g. mean drag error 12.3% [11.3, 13.4] UIUC, 11.1% [10.3,
 12.0] Princeton; L/D bias +15% [12, 18] in both; r(conf, |ΔCD/CD|) −0.43
-[−0.50, −0.35] and −0.27 [−0.33, −0.20]; r(conf, |ΔCL|) includes zero in
+[−0.50, −0.35] and −0.26 [−0.33, −0.20]; r(conf, |ΔCL|) includes zero in
 both), except the airfoil-level rank correlation (−0.65 [−0.80, −0.46] UIUC;
 −0.10 [−0.32, 0.15] Princeton). Decomposing the confidence-drag correlation
 into between-airfoil, within-airfoil and within-polar parts shows why: in
@@ -202,7 +206,8 @@ attached-flow clean points of both tunnels. Coefficients (log scale): +0.625,
 out-of-sample only: 10-fold CV with whole airfoils held out (MAE 0.074 vs
 0.087 constant vs 0.079 six-bin table; Spearman 0.39; 80th/95th percentile
 Gamma bands cover 80%/95% of held-out points) and cross-tunnel transfer
-(UIUC→Princeton 0.071 vs 0.085 constant; Princeton→UIUC 0.077 vs 0.089).
+(UIUC→Princeton 0.071 vs 0.083 constant; Princeton→UIUC 0.078 vs 0.088; training
+drops the 15 airfoils the test tunnel also measured).
 Held-out calibration by decile runs from predicted 5.7% / actual 6.9% to
 predicted 29.2% / actual 28.7%. Coefficients and worked examples in
 `data/error_model_fit.json`; `data/error_model.json` points to it;
@@ -359,7 +364,9 @@ from a single spec.
 
 `benchmark/testbench.py` fixes the points (the 9,130 matched points of
 `data/xfoil_decomposition.csv`), the three splits (UIUC to Princeton, Princeton
-to UIUC, 10-fold by airfoil with seed 0 and shared airfoils in one fold) and the
+to UIUC, 10-fold by airfoil with seed 0 and shared airfoils in one fold; every split is
+airfoil-disjoint, so the cross-tunnel splits train only on airfoils the test tunnel
+did not measure, a fix made on 16 Nov 2026, plan entry 6) and the
 score (mean |CD_pred - CD_tunnel| / CD_tunnel, 95% interval from 2,000 resamples
 of whole airfoils, improvement over NeuralFoil scored on the same resamples). A
 candidate is a function of (train, test) and sees only the training part. The

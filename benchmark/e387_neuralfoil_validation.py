@@ -41,8 +41,9 @@ For each measured (Re, alpha): run NeuralFoil (large + xxlarge) and headless
 XFoil at the SAME condition, then compare both to the wind tunnel. Quantify:
   - NeuralFoil CL / CD error vs experiment, by Re;
   - how NeuralFoil's self-reported analysis_confidence relates to its true
-    error (the 20-airfoil benchmark in uiuc_neuralfoil_validation.py shows it
-    tracks drag error, not lift error);
+    error (the benchmark in uiuc_neuralfoil_validation.py, 57 airfoils of
+    which 55 pass the Kulfan fit gate, shows it tracks drag error, not lift
+    error);
   - where XFoil itself diverges from experiment (the surrogate cannot be more
     right than the data it was trained to emulate).
 
@@ -56,18 +57,20 @@ Outputs:
 """
 
 import os
-import subprocess
 import tempfile
-import warnings
 import numpy as np
 import pandas as pd
 import aerosandbox as asb
 
+from xfoil_runner import find_xfoil, run_sweep, write_dat
+
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
-XFOIL = os.path.join(OUT, ".venv", "bin", "xfoil")
-SKIP_XFOIL = not os.path.exists(XFOIL)
-if SKIP_XFOIL:
-    warnings.warn("XFoil binary not found - skipping XFoil sweeps.")
+try:
+    # Without XFoil the XF_* columns would all be NaN, and the CSV that
+    # rebuild_all_figures.py reads would lose its XFoil curves. Stop instead.
+    XFOIL = find_xfoil()
+except FileNotFoundError as e:
+    raise SystemExit(f"{e} data/e387_neuralfoil_validation.csv was not touched.")
 
 os.makedirs(os.path.join(OUT, "figures"), exist_ok=True)
 os.makedirs(os.path.join(OUT, "data"),    exist_ok=True)
@@ -120,9 +123,10 @@ def kulfan_coord_error(af_orig, af_kulfan):
     devs = []
     for surf in ("upper", "lower"):
         oc = np.asarray(getattr(af_orig, f"{surf}_coordinates")())
-        xo, yo = oc[:, 0], oc[:, 1]
+        xo = np.clip(oc[:, 0], 0.0, 1.0)         # a few database files overshoot [0, 1] slightly
         yk = np.asarray(getattr(af_kulfan, f"{surf}_coordinates")(x_over_c=xo))[:, 1]
-        devs.append(yo - yk)
+        ok = np.isfinite(yk)
+        devs.append((oc[:, 1] - yk)[ok])
     d = np.concatenate(devs)
     return float(np.sqrt(np.mean(d ** 2)) * 100), float(np.max(np.abs(d)) * 100)
 
@@ -138,58 +142,42 @@ print(f"  Kulfan fit fidelity: RMS {geom_rms_pct:.3f}% chord, "
 # Headless XFoil viscous polar (warm-started from 0 deg in fine steps)
 # ─────────────────────────────────────────────────────────────────────────────
 def _xfoil_sweep(d, Re, alphas, tag):
-    """One viscous sweep in a fresh XFoil process; returns [(alpha, CL, CD)]."""
-    pol = f"polar_{tag}.txt"
-    cmds = (["PLOP", "G F", "",
-             "LOAD af.dat", "PANE",
-             "OPER", f"VISC {Re:.0f}", "ITER 300",
-             "PACC", pol, ""]
-            + [f"ALFA {a:.2f}" for a in alphas]
-            + ["PACC", "", "QUIT"])
-    try:
-        subprocess.run([XFOIL], input="\n".join(cmds) + "\n",
-                       capture_output=True, text=True, timeout=600, cwd=d)
-    except Exception as e:
-        print(f"    xfoil {tag} sweep: {type(e).__name__} (keeping converged points)")
-    rows = []
-    path = os.path.join(d, pol)
-    if os.path.exists(path):
-        for line in open(path):
-            p = line.split()
-            if len(p) >= 5:
-                try:
-                    rows.append((float(p[0]), float(p[1]), float(p[2])))
-                except ValueError:
-                    pass
-    return rows
+    """One viscous sweep in a fresh XFoil process; returns [(alpha, CL, CD)].
+    A sweep cut off by the 600 s timeout keeps its converged points."""
+    pol = run_sweep(d, Re, alphas, timeout=600, n_iter=300,
+                    polar=f"polar_{tag}.txt", alpha_fmt="{:.3f}", xfoil=XFOIL)
+    return list(pol[["alpha", "CL", "CD"]].itertuples(index=False, name=None))
 
 
-def run_xfoil_polar(coords, Re, a_lo, a_hi):
-    """Two viscous sweeps that both start at 0 deg, one climbing to a_hi and
-    one descending to a_lo, each warm-starting from its neighbour in a fresh
-    XFoil process. A single sweep that starts at the most negative angle
-    tends to fail there at these Reynolds numbers and never recover."""
+def run_xfoil_polar(coords, Re, alphas):
+    """Two viscous sweeps that both start at 0 deg, one climbing and one
+    descending, each warm-starting from its neighbour in a fresh XFoil
+    process. A single sweep that starts at the most negative angle tends to
+    fail there at these Reynolds numbers and never recover. Each sweep walks
+    a 0.5 deg grid with the measured angles inserted, so XFoil is solved at
+    every measured angle exactly (the same scheme as xfoil_decomposition.py)."""
+    alphas = np.asarray(alphas, float)
+    up = np.unique(np.round(np.concatenate([np.arange(0.0, alphas.max() + 0.25, 0.5),
+                                            alphas[alphas >= 0]]), 3))
+    down = np.unique(np.round(np.concatenate([np.arange(-0.5, alphas.min() - 0.25, -0.5),
+                                              alphas[alphas < 0]]), 3))[::-1]
     af = asb.Airfoil(coordinates=coords).repanel(n_points_per_side=80)
     with tempfile.TemporaryDirectory() as d:
-        with open(os.path.join(d, "af.dat"), "w") as f:
-            f.write("design\n")
-            for x, y in af.coordinates:
-                f.write(f"{x:.6f} {y:.6f}\n")
-        rows = _xfoil_sweep(d, Re, np.arange(0.0, a_hi + 0.25, 0.5), "up")
-        if a_lo < 0:
-            rows += _xfoil_sweep(d, Re, np.arange(-0.5, a_lo - 0.25, -0.5), "down")
+        write_dat(os.path.join(d, "af.dat"), af.coordinates, "design")
+        rows = _xfoil_sweep(d, Re, up, "up")
+        if len(down):
+            rows += _xfoil_sweep(d, Re, down, "down")
     return (pd.DataFrame(rows, columns=["alpha", "CL", "CD"])
             .sort_values("alpha").drop_duplicates("alpha").reset_index(drop=True))
 
 
 def xfoil_at(xf, alpha):
-    """Nearest XFoil point within 0.4 deg of a target alpha, else NaN."""
-    if xf.empty:
+    """XFoil (CL, CD) at exactly this measured alpha, or NaN if XFoil did not
+    converge there. No snapping to a neighbouring angle."""
+    m = xf[(xf.alpha - alpha).abs() < 2e-3] if not xf.empty else xf
+    if m.empty:
         return np.nan, np.nan
-    i = (xf.alpha - alpha).abs().idxmin()
-    if abs(xf.loc[i, "alpha"] - alpha) > 0.4:
-        return np.nan, np.nan
-    return xf.loc[i, "CL"], xf.loc[i, "CD"]
+    return m.CL.iloc[0], m.CD.iloc[0]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -201,18 +189,17 @@ xf_cache = {}
 for Re, g in exp.groupby("Re"):
     g = g.sort_values("alpha")
     alphas = g.alpha.to_numpy(float)
-    if not SKIP_XFOIL:
-        print(f"  Re = {Re:>7} : XFoil ...", end=" ", flush=True)
-        xf = run_xfoil_polar(af_e387.coordinates, Re, alphas.min(), alphas.max())
-        xf_cache[Re] = xf
-        print(f"converged {len(xf)} pts")
+    print(f"  Re = {Re:>7} : XFoil ...", end=" ", flush=True)
+    xf = run_xfoil_polar(af_e387.coordinates, Re, alphas)
+    xf_cache[Re] = xf
+    n_hit = sum(np.isfinite(xfoil_at(xf, a)[0]) for a in alphas)
+    print(f"converged {len(xf)} pts, {n_hit} of {len(alphas)} measured angles")
     for model in ["large", "xxlarge"]:
         aero = af_e387.get_aero_from_neuralfoil(alpha=alphas, Re=Re, model_size=model)
         nf_cl, nf_cd = np.atleast_1d(aero["CL"]), np.atleast_1d(aero["CD"])
         nf_cf = np.atleast_1d(aero["analysis_confidence"])
         for k, (_, r) in enumerate(g.iterrows()):
-            xcl, xcd = (xfoil_at(xf_cache.get(Re, pd.DataFrame()), r.alpha)
-                        if not SKIP_XFOIL else (np.nan, np.nan))
+            xcl, xcd = xfoil_at(xf, r.alpha)
             rows.append(dict(
                 Re=int(Re), Re_nom_k=int(r.Re_nom_k), alpha=float(r.alpha),
                 model=model,
@@ -220,6 +207,7 @@ for Re, g in exp.groupby("Re"):
                 NF_CL=float(nf_cl[k]), NF_CD=float(nf_cd[k]),
                 NF_conf=float(nf_cf[k]),
                 XF_CL=float(xcl), XF_CD=float(xcd),
+                XF_converged=bool(np.isfinite(xcd)),
                 err_CL=(nf_cl[k] - r.CL) / (abs(r.CL) + 1e-6),
                 err_CD=(nf_cd[k] - r.CD) / r.CD,
                 xf_err_CL=(xcl - r.CL) / (abs(r.CL) + 1e-6),
@@ -256,27 +244,26 @@ for Re in sorted(df.Re.unique()):
 # ─────────────────────────────────────────────────────────────────────────────
 GEOM_CAVEAT_FRAC = 0.20  # "non-trivial" threshold: >=20% of the NeuralFoil error
 fit_dCL = fit_dCD = np.nan
-if not SKIP_XFOIL:
-    print("\nGeometry-fit aero impact (XFoil: original E387 coords vs Kulfan) ...")
-    dcl_list, dcd_list = [], []
-    for Re_nom in PLOT_RE_NOM:
-        sub = exp[exp.Re_nom_k == Re_nom]
-        Re = int(sub.Re.iloc[0])
-        a = sub.alpha.to_numpy(float)
-        xf_k = xf_cache.get(Re, pd.DataFrame())
-        xf_o = run_xfoil_polar(af_base.coordinates, Re, a.min(), a.max())
-        if xf_o.empty or xf_k.empty:
-            continue
-        m = pd.merge(xf_o, xf_k, on="alpha", suffixes=("_o", "_k"))
-        m = m[m.CL_o.abs() > 0.1]
-        if m.empty:
-            continue
-        dcl = ((m.CL_k - m.CL_o) / m.CL_o.abs()).abs().mean()
-        dcd = ((m.CD_k - m.CD_o) / m.CD_o).abs().mean()
-        dcl_list.append(dcl); dcd_list.append(dcd)
-        print(f"  Re ~{Re_nom}k : |ΔCL/CL| = {dcl:.1%}   |ΔCD/CD| = {dcd:.1%}")
-    if dcl_list:
-        fit_dCL, fit_dCD = float(np.mean(dcl_list)), float(np.mean(dcd_list))
+print("\nGeometry-fit aero impact (XFoil: original E387 coords vs Kulfan) ...")
+dcl_list, dcd_list = [], []
+for Re_nom in PLOT_RE_NOM:
+    sub = exp[exp.Re_nom_k == Re_nom]
+    Re = int(sub.Re.iloc[0])
+    a = sub.alpha.to_numpy(float)
+    xf_k = xf_cache.get(Re, pd.DataFrame())
+    xf_o = run_xfoil_polar(af_base.coordinates, Re, a)
+    if xf_o.empty or xf_k.empty:
+        continue
+    m = pd.merge(xf_o, xf_k, on="alpha", suffixes=("_o", "_k"))
+    m = m[m.CL_o.abs() > 0.1]
+    if m.empty:
+        continue
+    dcl = ((m.CL_k - m.CL_o) / m.CL_o.abs()).abs().mean()
+    dcd = ((m.CD_k - m.CD_o) / m.CD_o).abs().mean()
+    dcl_list.append(dcl); dcd_list.append(dcd)
+    print(f"  Re ~{Re_nom}k : |ΔCL/CL| = {dcl:.1%}   |ΔCD/CD| = {dcd:.1%}")
+if dcl_list:
+    fit_dCL, fit_dCD = float(np.mean(dcl_list)), float(np.mean(dcd_list))
 
 # NeuralFoil's own mean error vs experiment (large model, attached flow).
 _sNF = df[(df.model == "large") & (df.WT_CL.abs() > 0.1)]
@@ -299,7 +286,7 @@ if np.isfinite(fit_dCL):
         "negligible: Kulfan fit is a small fraction of the NeuralFoil error;\n"
         "           NF-vs-experiment attribution is not materially contaminated."))
 else:
-    print("  (XFoil unavailable, so coefficient-space attribution skipped; "
+    print("  (no converged XFoil pairs, so coefficient-space attribution skipped; "
           "coordinate-space fit error is well within manufacturing tolerance.)")
 
 
@@ -324,7 +311,7 @@ def _plot_panels(value_fn, ylabel, fname, title, logy=False):
             ax.plot(s.alpha, value_fn(s.NF_CL, s.NF_CD), ls,
                     color=COLORS[f"NF_{model}"], lw=1.8, label=f"NeuralFoil {model}")
         Re_exact = int(exp[exp.Re_nom_k == Re_nom].Re.iloc[0])
-        if not SKIP_XFOIL and Re_exact in xf_cache and not xf_cache[Re_exact].empty:
+        if Re_exact in xf_cache and not xf_cache[Re_exact].empty:
             xf = xf_cache[Re_exact].sort_values("alpha")
             ax.plot(xf.alpha, value_fn(xf.CL, xf.CD), ":", color=COLORS["XFoil"],
                     lw=1.8, label="XFoil (this build)")
@@ -418,7 +405,7 @@ for model in ["large", "xxlarge"]:
           f"   mean|ΔCD/CD| = {hi.err_CD.abs().mean():.1%}"
           f"   conf = {hi.NF_conf.mean():.3f}")
 sL = df[(df.model == "large") & (df.WT_CL.abs() > 0.1)]
-print("\nConfidence vs error (large); on the 20-airfoil benchmark confidence tracks drag, not lift:")
+print("\nConfidence vs error (large); on the 55-airfoil benchmark confidence tracks drag, not lift:")
 print(f"  r(conf, |dCD/CD|) = {np.corrcoef(sL.NF_conf, sL.err_CD.abs())[0,1]:+.2f}   "
       f"r(conf, |dCL|) = {np.corrcoef(sL.NF_conf, (sL.NF_CL - sL.WT_CL).abs())[0,1]:+.2f}   "
       f"r(conf, |dCL/CL|) = {np.corrcoef(sL.NF_conf, sL.err_CL.abs())[0,1]:+.2f} "

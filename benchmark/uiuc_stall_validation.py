@@ -5,13 +5,21 @@ Lift curves through stall: NeuralFoil against the UIUC lift runs.
 
 The archive's lift files (data/uiuc_experimental_lift.csv, from
 uiuc_lsat_parse.py) sweep alpha well past maximum lift, stepping up and then
-back down, on the same 22 airfoils as the drag benchmark. That makes them a
+back down, on the same 57 airfoils as the drag benchmark (55 of them pass the
+Kulfan-fit gate and make up the benchmark statistics). That makes them a
 test of three things the drag runs cannot check and that the multi-objective
 "safety" objective in this project relies on:
 
   * maximum lift coefficient (CLmax) and the angle it occurs at;
   * the lift curve before and after stall;
   * the pitching-moment coefficient CM, which NeuralFoil also predicts.
+
+The CM column is not a measurement in every file. In all Vol 1 and Vol 2
+lift files it holds one constant per run (A18.LFT reads -0.0800 at every
+angle while CL runs from -0.36 to 1.09), and the archive says nothing more
+about it. A run whose CM takes at most 2 distinct values is marked
+cm_valid = False and left out of the CM statistics; so is any run at
+Re ~500k in a file whose header says "Cm @ 500,000 is incorrect".
 
 Stall hysteresis (different lift on the way up and the way down) is a real
 low-Re effect that a steady model cannot represent; its size is reported as
@@ -35,6 +43,7 @@ OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (
 DATA = os.path.join(OUT, "data")
 MODEL = "large"
 N_CRIT = 9.0
+CM_MIN_DISTINCT = 3      # fewer distinct CM values than this over a run = placeholder, not data
 
 lf = pd.read_csv(os.path.join(DATA, "uiuc_experimental_lift.csv"))
 fit = pd.read_csv(os.path.join(DATA, "uiuc_kulfan_fit.csv")).set_index("asb_name")
@@ -58,6 +67,9 @@ for (vol, file, Re), g in lf.groupby(["volume", "file", "Re"]):
     dn = g[g.sweep == "down"].sort_values("alpha").drop_duplicates("alpha")
     if len(up) < 5:
         continue
+    cm_distinct = int(g.CM.nunique())
+    cm_flagged = "cm @ 500,000 is incorrect" in str(g.comment.iloc[0]).lower() and abs(Re - 500e3) < 50e3
+    cm_valid = cm_distinct >= CM_MIN_DISTINCT and not cm_flagged
     i = up.CL.idxmax()
     wt_clmax, wt_a = float(up.loc[i, "CL"]), float(up.loc[i, "alpha"])
     captured = bool(up.alpha.max() >= wt_a + 1.5)     # sweep went past CLmax
@@ -96,14 +108,16 @@ for (vol, file, Re), g in lf.groupby(["volume", "file", "Re"]):
                      dCLmax=nf_clmax - wt_clmax, dalpha_CLmax=nf_a - wt_a,
                      err_CL_prestall=float((pre.NF_CL - pre.CL).abs().mean()) if len(pre) else np.nan,
                      err_CL_poststall=float((post.NF_CL - post.CL).abs().mean()) if len(post) else np.nan,
-                     err_CM_prestall=float((pre.NF_CM - pre.CM).abs().mean()) if len(pre) else np.nan,
+                     cm_distinct=cm_distinct, cm_valid=cm_valid,
+                     err_CM_prestall=float((pre.NF_CM - pre.CM).abs().mean())
+                     if (len(pre) and cm_valid) else np.nan,
                      conf_prestall=float(pre.NF_conf.mean()) if len(pre) else np.nan,
                      conf_poststall=float(post.NF_conf.mean()) if len(post) else np.nan,
                      hysteresis_dCL=hyst))
     for _, r in up.iterrows():
         pts.append(dict(volume=r.volume, file=file, asb_name=name, config=cfg, Re=int(Re),
                         alpha=r.alpha, WT_CL=r.CL, WT_CM=r.CM, NF_CL=r.NF_CL, NF_CM=r.NF_CM,
-                        NF_conf=r.NF_conf, region=r.region))
+                        NF_conf=r.NF_conf, region=r.region, cm_valid=cm_valid))
 
 st = pd.DataFrame(rows)
 st["Re_bin"] = pd.cut(st.Re, [0, 45e3, 80e3, 150e3, 250e3, 400e3, 600e3],
@@ -121,7 +135,17 @@ print(f"  stall angle: mean dalpha = {b.dalpha_CLmax.mean():+.2f} deg   mean |da
       f"   median |dalpha| = {b.dalpha_CLmax.abs().median():.2f} deg")
 print(f"  CL error:   pre-stall {b.err_CL_prestall.mean():.3f}   post-stall {b.err_CL_poststall.mean():.3f}"
       f"   | confidence pre-stall {b.conf_prestall.mean():.2f}, post-stall {b.conf_poststall.mean():.2f}")
-print(f"  CM error, pre-stall: {b.err_CM_prestall.mean():.4f}   (measured CM magnitude ~{pd.DataFrame(pts).WT_CM.abs().mean():.3f})")
+pf = pd.DataFrame(pts)
+bc = b[b.cm_valid]
+cm_meas = pf.merge(bc[["file", "Re"]])
+cm_meas = cm_meas[cm_meas.region == "pre-stall"].WT_CM.abs().mean()
+print(f"  CM: {int((~st.cm_valid).sum())} of {len(st)} lift runs have no usable CM "
+      f"({int((st.cm_distinct < CM_MIN_DISTINCT).sum())} with at most {CM_MIN_DISTINCT - 1} distinct values); "
+      f"{int((~b.cm_valid).sum())} of the {len(b)} benchmark runs excluded")
+print(f"  CM error, pre-stall, {int(bc.err_CM_prestall.notna().sum())} runs with measured CM "
+      f"({bc.asb_name.nunique()} airfoils): "
+      f"{bc.err_CM_prestall.mean():.4f}   (mean measured |CM|, same pre-stall points, "
+      f"{cm_meas:.3f})")
 print(f"  measured hysteresis (max CL gap up vs down): median {b.hysteresis_dCL.median():.3f}, "
       f"90th pct {b.hysteresis_dCL.quantile(0.9):.3f}")
 

@@ -21,8 +21,8 @@ What this adds to the UIUC benchmark (uiuc_neuralfoil_validation.py):
      tunnels. At matched Reynolds number and angle of attack, the archive
      disagreement provides context for NeuralFoil's error. It is not a pure
      tunnel-repeatability floor because models and reduction pipelines differ.
-  4. n_crit sensitivity. The Princeton tunnel's turbulence level is not
-     stated in the archive, so the transition parameter is swept.
+  4. n_crit sensitivity. The Princeton tunnel's turbulence (Airfoils at Low
+     Speeds, page 6) rises as it slows, so the transition parameter is swept.
 
 Outputs
   data/soartech8_neuralfoil_validation.csv        point by point
@@ -31,6 +31,7 @@ Outputs
   data/soartech8_validation_by_airfoil.csv        clean runs, large, measured geometry
   data/soartech8_geometry_effect.csv              measured vs design geometry, per model
   data/soartech8_validation_tripped.csv           tripped runs, free vs forced transition
+  data/soartech8_validation_tripped_subsets.csv   tripped runs split by trip position
   data/soartech8_validation_confidence_bins.csv   calibration table
   data/soartech8_ncrit_sensitivity.csv            n_crit sweep
   data/cross_tunnel_comparison.csv                UIUC vs Princeton vs NeuralFoil, matched points
@@ -144,10 +145,14 @@ for (label, Re), g in exp.groupby(["airfoil_label", "Re"]):
     model, cfg = g.model.iloc[0], g.config.iloc[0]
     alphas = g.alpha.to_numpy(float)
     sources = [s for s in ("measured", "design") if (model, s) in geoms]
+    # trip_u / trip_l: trip positions from the label, NaN where that surface
+    # has no trip. The NeuralFoil inputs xtr_upper / xtr_lower replace NaN by
+    # 1.0, so only these columns say which surfaces were tripped.
+    trip_u, trip_l = g.xtr_upper.iloc[0], g.xtr_lower.iloc[0]
     modes = [("free", 1.0, 1.0)]
     if cfg == "tripped":
-        xu, xl = g.xtr_upper.iloc[0], g.xtr_lower.iloc[0]
-        modes.append(("forced", xu if np.isfinite(xu) else 1.0, xl if np.isfinite(xl) else 1.0))
+        modes.append(("forced", trip_u if np.isfinite(trip_u) else 1.0,
+                      trip_l if np.isfinite(trip_l) else 1.0))
     for src in sources:
         for nf_model in MODELS:
             for mode, xu, xl in modes:
@@ -156,7 +161,8 @@ for (label, Re), g in exp.groupby(["airfoil_label", "Re"]):
                     rows.append(dict(airfoil_label=label, model=model, family=r.family,
                                      asb_name=r.asb_name if isinstance(r.asb_name, str) else "",
                                      builder=r.builder, config=cfg, geom=src, NF_mode=mode,
-                                     xtr_upper=xu, xtr_lower=xl, Re=int(Re), alpha=float(r.alpha),
+                                     xtr_upper=xu, xtr_lower=xl, trip_xtr_upper=trip_u,
+                                     trip_xtr_lower=trip_l, Re=int(Re), alpha=float(r.alpha),
                                      WT_CL=float(r.CL), WT_CD=float(r.CD), nf=nf_model,
                                      NF_CL=float(cl[k]), NF_CD=float(cd[k]), NF_conf=float(cf[k])))
 df = pd.DataFrame(rows)
@@ -199,7 +205,6 @@ print(f"\nHEADLINE (clean, large, {int(h.n)} points, {int(h.n_models)} models, "
 xl_ = summarise(clean[(clean.nf == "xxlarge") & clean.fit_ok])
 print(f"          (xxlarge: mean|dCL| = {xl_.mean_abs_dCL:.3f}  mean|dCD/CD| = {xl_.mean_abs_err_CD:.1%}"
       f"  bias {xl_.mean_err_CD:+.1%})")
-u_bins = clean_L[clean_L.Re_bin.isin(["60k", "100k", "200k", "300k"])]
 by_af = clean_L.groupby(["model", "family", "asb_name"]).apply(summarise).reset_index()
 by_af = by_af.merge(fit[["model", "primary_rms_pct", "build_rms_pct", "meas_thickness", "meas_camber",
                          "design_thickness", "design_camber"]], on="model")
@@ -262,28 +267,38 @@ t_rows = []
 for label, d in trip.groupby("airfoil_label"):
     for mode in ("free", "forced"):
         s = summarise(d[d.NF_mode == mode]); s["airfoil_label"], s["NF_mode"] = label, mode
-        s["xtr_upper"], s["xtr_lower"] = d.xtr_upper.max(), d.xtr_lower.min()
+        s["trip_xtr_upper"], s["trip_xtr_lower"] = d.trip_xtr_upper.iloc[0], d.trip_xtr_lower.iloc[0]
         t_rows.append(s)
 tripped = pd.DataFrame(t_rows)
 tripped.to_csv(os.path.join(DATA, "soartech8_validation_tripped.csv"), index=False)
 print("\nTripped runs (large, benchmark models): free vs forced transition")
-print(tripped[["airfoil_label", "NF_mode", "n", "xtr_upper", "xtr_lower", "mean_abs_dCL",
+print(tripped[["airfoil_label", "NF_mode", "n", "trip_xtr_upper", "trip_xtr_lower", "mean_abs_dCL",
                "mean_abs_err_CD", "mean_err_CD", "mean_conf"]].round(3).to_string(index=False))
 for mode in ("free", "forced"):
     s = summarise(trip[trip.NF_mode == mode])
     print(f"  all tripped runs, {mode:>6}: n={int(s.n)} models={int(s.n_models)} "
           f"mean|dCD/CD| = {s.mean_abs_err_CD:.1%}  bias {s.mean_err_CD:+.1%}  mean|dCL| = {s.mean_abs_dCL:.3f}")
-# the UIUC finding was for two-surface trips at 2%/5% chord; here most trips are single upper-surface
-# strips well aft (20-70% chord), a different regime, so report the aft-trip subset separately
-trip_loc = exp[exp.config == "tripped"].drop_duplicates("airfoil_label").set_index("airfoil_label")
-trip = trip.assign(trip_xu=trip.airfoil_label.map(trip_loc.xtr_upper),
-                   trip_xl=trip.airfoil_label.map(trip_loc.xtr_lower))
-for lab, d in [("upper trips at <= 30% chord", trip[trip.trip_xu <= 0.3]),
-               ("upper trips at >= 40% chord", trip[trip.trip_xu >= 0.4])]:
+# The UIUC finding was for two-surface trips at 2%/5% chord; here most trips
+# are single upper-surface strips well aft (10-70% chord), a different regime,
+# so the runs are split by trip position. The three subsets are a partition:
+# every tripped point is in exactly one (the trip positions are 10-31% and
+# 40-70% upper, plus one lower-surface-only strip).
+subsets = [("upper strip at 10-31% chord", trip[trip.trip_xtr_upper < 0.35]),
+           ("upper strip at 40-70% chord", trip[trip.trip_xtr_upper >= 0.35]),
+           ("lower-surface strip only", trip[trip.trip_xtr_upper.isna() & trip.trip_xtr_lower.notna()])]
+assert sum(len(d) for _, d in subsets) == len(trip), "tripped points outside every trip-position subset"
+sub_rows = []
+for lab, d in subsets:
     for mode in ("free", "forced"):
         s = summarise(d[d.NF_mode == mode])
+        s["subset"], s["NF_mode"], s["n_runs"] = lab, mode, d.airfoil_label.nunique()
+        sub_rows.append(s)
         print(f"  {lab}, {mode:>6}: n={int(s.n)} runs={d.airfoil_label.nunique()} "
               f"mean|dCD/CD| = {s.mean_abs_err_CD:.1%}  bias {s.mean_err_CD:+.1%}  mean|dCL| = {s.mean_abs_dCL:.3f}")
+sub = pd.DataFrame(sub_rows)
+cols = ["subset", "NF_mode", "n", "n_runs", "n_models"]
+sub[cols + [c for c in sub.columns if c not in cols]].to_csv(
+    os.path.join(DATA, "soartech8_validation_tripped_subsets.csv"), index=False)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -463,11 +478,16 @@ print(ct_clustered.round(3).to_string(index=False))
 print("\nLift curves: CLmax and stall angle (clean lift files, measured geometry where available)")
 lift = pd.read_csv(os.path.join(DATA, "soartech8_experimental_lift.csv"))
 lift = lift[lift.config == "clean"]
-st_rows = []
+lift["geom_model"] = lift.geom_model.fillna("")
+# The flat plate has no coordinates; it is the only lift file expected to be
+# skipped. Anything else skipped is a broken join and stops the run.
+EXPECTED_LIFT_SKIP = {"FLAT PLATE"}
+st_rows, skipped = [], []
 for file, g in lift.groupby("file"):
-    model = g.model.iloc[0]
+    model = g.geom_model.iloc[0]            # the drag model whose geometry this lift file uses
     src = primary.get(model)
     if src is None or (model, src) not in geoms or model not in OK:
+        skipped.append((file, g.model.iloc[0], "no geometry" if src is None else "fails the Kulfan gate"))
         continue
     # up-sweep only: the files run alpha up then (sometimes) back down
     a = g.alpha.to_numpy(float); cl = g.CL.to_numpy(float)
@@ -478,11 +498,18 @@ for file, g in lift.groupby("file"):
     grid = np.arange(-6, 20.01, 0.25)
     ncl, ncd, ncf = run_nf(geoms[(model, src)], grid, int(g.Re.iloc[0]), "large")
     j = int(np.argmax(ncl))
-    st_rows.append(dict(file=file, model=model, family=g.family.iloc[0], Re=int(g.Re.iloc[0]),
+    st_rows.append(dict(file=file, model=g.model.iloc[0], geom_model=model, geom=src,
+                        family=g.family.iloc[0], Re=int(g.Re.iloc[0]),
                         n_points=len(g), alpha_max_tested=au.max(), stall_captured=captured,
                         WT_CLmax=clu[k], WT_alpha_CLmax=au[k], NF_CLmax=float(ncl[j]),
                         NF_alpha_CLmax=float(grid[j]), NF_conf_at_CLmax=float(ncf[j]),
                         NF_CL_at_WT_stall=float(np.interp(au[k], grid, ncl))))
+print(f"  clean lift files: {lift.file.nunique()}, run: {len(st_rows)}, skipped: {len(skipped)}")
+for f, m, why in skipped:
+    print(f"    skipped {f} ({m}): {why}")
+unexpected = [q for q in skipped if q[1] not in EXPECTED_LIFT_SKIP]
+if unexpected:
+    raise SystemExit(f"unexpected lift-file skips: {unexpected}")
 st = pd.DataFrame(st_rows)
 st["dCLmax"] = st.NF_CLmax - st.WT_CLmax
 st["dalpha_CLmax"] = st.NF_alpha_CLmax - st.WT_alpha_CLmax

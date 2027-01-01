@@ -24,9 +24,9 @@ use it? And did that confidence score mean anything? Nobody knew.
 
 Two wind tunnels. 94 airfoils. 9,130 measurements.
 
-Every published low-speed measurement from the Illinois archive and from an
-older Princeton data set went head to head with NeuralFoil's prediction at
-the exact same condition. Then XFoil itself got run at all 9,130 of those
+Plain airfoils from the first four volumes of the Illinois archive and from
+an older Princeton data set, wherever their shape could be used, went head to
+head with NeuralFoil's prediction at the exact same condition. Then XFoil itself got run at all 9,130 of those
 points too. That part matters. NeuralFoil is a copy of XFoil, so its error
 is really two errors stacked on top of each other: whatever XFoil gets
 wrong, plus whatever goes missing in the copying. Running the original pulls
@@ -72,7 +72,7 @@ Lift error? Ignores the score completely. And what the score is really
 picking up on is where XFoil's physics falls apart, which is more than it
 was built to do.
 
-The error bars got two to five times wider once I counted airfoils instead
+The error bars on errors and biases got two to five times wider once I counted airfoils instead
 of data points, because a hundred readings off one wing aren't a hundred
 independent facts. Everything survived that except one result. In the first
 archive, the airfoils the model felt shakiest about were the ones it got
@@ -83,14 +83,14 @@ spread left to measure.
 There's a small formula now that does the job of the old lookup table. Give
 it a prediction's confidence, speed, angle and camber and it tells you the
 drag error to expect. It only ever got tested on airfoils it hadn't seen,
-and it was trained on one tunnel then tested on the other. It beats a flat
-guess by 14 percent, and its 80 percent band really does cover 80 percent of
+and it was trained on one tunnel then tested on the other. With whole
+airfoils held out it beats a flat guess by 14 percent, and its 80 percent band really does cover 80 percent of
 cases.
 
 One more finding, and it's an easy one to miss. Some of what looks like
 model error is build error. Princeton measured its models after building
 them, and running NeuralFoil on the real shape instead of the drawing wipes
-out about a sixth of the drag error. The wing in the tunnel was never quite
+out about an eighth of the drag error. The wing in the tunnel was never quite
 the wing on paper.
 
 ## So what does 11 percent actually cost you
@@ -107,8 +107,9 @@ particular blade, shows up as a 3 percent error in hover power. Diluted.
 Then close the design loop, which is where it gets interesting. More power
 means a bigger battery. A bigger battery means a heavier aircraft. A heavier
 aircraft needs more thrust, which needs more power, which needs more battery.
-Go round that loop until it settles and the same drag error is now an 18
-percent power error instead of an 8 percent one. It more than doubles.
+Go round that loop until it settles. In a bad case, a section drag error of
+19 percent, the hover power error is now 18 percent instead of 8. It more than
+doubles.
 
 And yet the take-off weight, which is the thing you were actually sizing,
 moves less than the drag error did: about two thirds of a percent for every
@@ -139,10 +140,13 @@ the same way in both tunnels: NeuralFoil's drag is too high at the slowest
 speeds and a little too low at the fastest. So a small correction was taught
 on one tunnel and used on the other.
 
-It works, a little. Taught on the Illinois data and used on Princeton's, it
-cuts the drag error from 11.1 percent to 9.9. Taught on Princeton and used on
-Illinois, 12.3 goes to 11.5. Pooled, 11.7 goes to 10.5. That's about a tenth
-of the error, and nearly all of it is at the slow end, below Re = 150,000.
+It works, a little, and only one way round. Taught on the Illinois data and
+used on Princeton's, on wings it never saw, it cuts the drag error from 11.1
+percent to 9.9. Taught on Princeton and used on Illinois, 12.3 goes to 11.7,
+and that gain can't be told apart from none. Pooled, 11.7 goes to 10.5. That's
+about a tenth of the error, and nearly all of it is at the slow end, below
+Re = 150,000. A first run looked better in both directions because the
+teaching tunnel kept 15 wings that the other tunnel had also measured.
 
 Then came six more ways of doing better, each written down with a prediction
 before it was run. Adding the wing's shape made it worse from one tunnel to

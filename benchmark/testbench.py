@@ -9,11 +9,17 @@ scores it on test with the paper's metric, |CD_pred - CD_tunnel| / CD_tunnel, an
 It also scores the improvement over NeuralFoil on the same resamples, so "better" comes
 with its own interval.
 
-Splits (fixed; never change them to suit a result):
-  UIUC->Princeton   learn on the UIUC tunnel, score on Princeton
-  Princeton->UIUC   learn on Princeton, score on UIUC
+Splits (fixed; never change them to suit a result). Every split is airfoil-disjoint: no
+airfoil is in train and test at once.
+  UIUC->Princeton   score on every Princeton point; learn on the UIUC airfoils that were
+                    not also measured at Princeton
+  Princeton->UIUC   score on every UIUC point; learn on the Princeton airfoils that were
+                    not also measured at UIUC
   airfoil-CV        10 folds over airfoils from both tunnels; an airfoil measured in
-                    both tunnels sits in one fold, so it is never in train and test at once
+                    both tunnels sits in one fold
+15 airfoils were measured in both tunnels. Until 16 Nov 2026 the cross-tunnel splits
+learned on the whole training tunnel, those 15 included (plan entry 6). Every script
+that needs these splits takes them from splits() below.
 
 Points  : data/xfoil_decomposition.csv, all 9,130 matched points (clean models, free
           transition, NeuralFoil "large"), with NeuralFoil and XFoil at each.
@@ -55,15 +61,24 @@ CANDIDATES = {"neuralfoil": neuralfoil, "xfoil": xfoil}
 
 # ── Splits ──────────────────────────────────────────────────────────────────
 def splits(d):
-    yield "UIUC->Princeton", d[d.tunnel == "UIUC"], d[d.tunnel == "Princeton"]
-    yield "Princeton->UIUC", d[d.tunnel == "Princeton"], d[d.tunnel == "UIUC"]
+    """Cross-tunnel splits: test is the whole other tunnel, train drops every airfoil the test
+    tunnel also measured. d needs columns tunnel and airfoil."""
+    for a, b in [("UIUC", "Princeton"), ("Princeton", "UIUC")]:
+        tr, te = d[d.tunnel == a], d[d.tunnel == b]
+        tr = tr[~tr.airfoil.isin(set(te.airfoil))]
+        yield f"{a}->{b}", tr, te
 
 
-def cv_predict(d, cand):
+def cv_folds(d):
+    """Fold number (0 to N_FOLDS-1) for every row: whole airfoils, both tunnels together."""
     airfoils = np.array(sorted(d.airfoil.unique()))
     rng = np.random.default_rng(SEED)
     fold_of = dict(zip(airfoils, rng.permutation(len(airfoils)) % N_FOLDS))
-    fold = d.airfoil.map(fold_of).to_numpy()
+    return d.airfoil.map(fold_of).to_numpy()
+
+
+def cv_predict(d, cand):
+    fold = cv_folds(d)
     pred = np.full(len(d), np.nan)
     for k in range(N_FOLDS):
         te = fold == k

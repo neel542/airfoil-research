@@ -28,7 +28,8 @@ import pandas as pd
 
 import aerosandbox as asb
 
-os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # paths below are relative to the repo root
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
+DATA = os.path.join(ROOT, "data")
 
 warnings.filterwarnings("ignore")
 
@@ -37,11 +38,12 @@ MODEL = "large"
 
 
 def main():
-    d = pd.read_csv("data/langley_ltpt_e387/e387_ltpt.csv")
+    d = pd.read_csv(os.path.join(DATA, "langley_ltpt_e387", "e387_ltpt.csv"))
     d = d[~d.hysteresis & ~d.turbulator & d.cd.notna() & d.unread.isna()].copy()
     af = asb.Airfoil("e387")
     out = []
-    for (re, pt), g in d.groupby(["Re", "ptinf_psi"]):
+    # dropna=False: a block whose PTINF was unread must not vanish silently
+    for (re, pt), g in d.groupby(["Re", "ptinf_psi"], dropna=False):
         a = af.get_aero_from_neuralfoil(alpha=g.alpha_deg.to_numpy(float), Re=float(re),
                                         model_size=MODEL, n_crit=N_CRIT)
         g = g.assign(NF_CL=np.atleast_1d(a["CL"]), NF_CD=np.atleast_1d(a["CD"]))
@@ -49,14 +51,14 @@ def main():
     p = pd.concat(out)
     p["err_CD"] = (p.NF_CD - p.cd) / p.cd
     p["dCL"] = p.NF_CL - p.cl
-    p.to_csv("data/ltpt_neuralfoil_validation.csv", index=False, float_format="%.6g")
+    p.to_csv(os.path.join(DATA, "ltpt_neuralfoil_validation.csv"), index=False, float_format="%.6g")
 
-    s = (p.groupby(["Re", "ptinf_psi"])
+    s = (p.groupby(["Re", "ptinf_psi"], dropna=False)
           .agg(n=("cd", "size"), mean_abs_errCD=("err_CD", lambda e: e.abs().mean()),
                median_abs_errCD=("err_CD", lambda e: e.abs().median()),
                mean_errCD=("err_CD", "mean"), mean_abs_dCL=("dCL", lambda e: e.abs().mean()))
           .reset_index())
-    u = pd.read_csv("data/e387_neuralfoil_validation.csv")
+    u = pd.read_csv(os.path.join(DATA, "e387_neuralfoil_validation.csv"))
     u = u[(u.model == MODEL) & u.WT_CD.notna()]
     us = (u.groupby("Re_nom_k")
            .agg(uiuc_n=("err_CD", "size"), uiuc_mean_abs_errCD=("err_CD", lambda e: e.abs().mean()))

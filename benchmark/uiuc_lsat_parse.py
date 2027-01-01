@@ -64,7 +64,9 @@ ASB_NAME = {
 
 
 def parse_polar(path):
-    """Return (header dict, list of blocks). Block = dict(Re, rows, run_file)."""
+    """Return (header dict, list of blocks). Block = dict(Re, rows, run_file,
+    n_declared), where n_declared is the file's own "Number of angles of
+    attack" for that block (None if the line is missing)."""
     lines = open(path, errors="replace").read().splitlines()
     hdr = {}
     for ln in lines[:4]:
@@ -75,8 +77,12 @@ def parse_polar(path):
     while i < len(lines):
         if lines[i].strip().startswith("Average Reynolds"):
             Re = int(round(float(lines[i + 1].strip())))
-            j, rows = i + 2, []
+            j, rows, n_declared = i + 2, [], None
             while j < len(lines) and not lines[j].strip().startswith("Tabulated"):
+                if lines[j].strip().startswith("Number of angles of attack"):
+                    n_declared = int(lines[j + 1].split()[0])
+                    j += 2
+                    continue
                 p = lines[j].split()
                 if len(p) >= 3:
                     try:
@@ -85,7 +91,8 @@ def parse_polar(path):
                         pass
                 j += 1
             m = re.search(r"data in file (\S+)", lines[j]) if j < len(lines) else None
-            blocks.append(dict(Re=Re, rows=rows, run_file=m.group(1) if m else ""))
+            blocks.append(dict(Re=Re, rows=rows, run_file=m.group(1) if m else "",
+                               n_declared=n_declared))
             i = j + 1
         else:
             i += 1
@@ -135,59 +142,72 @@ def file_key(stem):
     return re.sub(r"_(c|tf)_(drg|lft)\.txt$", "", stem)
 
 
-rows, lift_rows = [], []
-for vol in ("vol1", "vol2", "vol3", "vol4"):
-    for path in sorted(glob.glob(os.path.join(SRC, vol, "*"))):
-        stem = os.path.basename(path)
-        kind = file_kind(stem)
-        if kind is None:
-            continue
-        key = file_key(stem)
-        if key not in ASB_NAME:
-            print(f"  skip {vol}/{stem} (no AeroSandbox geometry)")
-            continue
-        hdr, blocks = parse_polar(path)
-        comment = hdr.get("comment", "")
-        config = classify(comment)
-        if config == "other":
-            print(f"  skip {vol}/{stem} ({comment!r}: neither clean nor tripped)")
-            continue
-        xu, xl = trip_locations(comment) if config == "tripped" else (np.nan, np.nan)
-        for b in blocks:
-            base = dict(volume=vol, file=stem, airfoil_label=hdr.get("airfoil", ""),
-                        asb_name=ASB_NAME[key], builder=hdr.get("builder", ""),
-                        config=config, comment=comment, xtr_upper=xu, xtr_lower=xl,
-                        Re=b["Re"], run_file=b["run_file"])
-            if kind == "drag":
-                for a, cl, cd in b["rows"]:
-                    rows.append(dict(base, alpha=a, CL=cl, CD=cd))
-            else:
-                # Lift runs step alpha up and then back down (stall hysteresis);
-                # label each point with its sweep direction.
-                alphas = [r[0] for r in b["rows"]]
-                for k, (a, cl, cm) in enumerate(b["rows"]):
-                    if k == 0:
-                        direction = "up"
-                    else:
-                        direction = "up" if a >= alphas[k - 1] else "down"
-                    lift_rows.append(dict(base, alpha=a, CL=cl, CM=cm, sweep=direction))
-df = pd.DataFrame(rows)
-df.to_csv(os.path.join(OUT, "data", "uiuc_experimental.csv"), index=False)
-print(f"wrote data/uiuc_experimental.csv: {len(df)} points, "
-      f"{df.file.nunique()} files, {df.asb_name.nunique()} airfoils, "
-      f"Re {df.Re.min()}-{df.Re.max()}")
-lf = pd.DataFrame(lift_rows)
-lf.to_csv(os.path.join(OUT, "data", "uiuc_experimental_lift.csv"), index=False)
-print(f"wrote data/uiuc_experimental_lift.csv: {len(lf)} points, "
-      f"{lf.file.nunique()} files, {lf.asb_name.nunique()} airfoils, "
-      f"Re {lf.Re.min()}-{lf.Re.max()}, alpha {lf.alpha.min()}..{lf.alpha.max()}")
+if __name__ == "__main__":
+    rows, lift_rows = [], []
+    n_blocks, bad_blocks = 0, []
+    for vol in ("vol1", "vol2", "vol3", "vol4"):
+        for path in sorted(glob.glob(os.path.join(SRC, vol, "*"))):
+            stem = os.path.basename(path)
+            kind = file_kind(stem)
+            if kind is None:
+                continue
+            hdr, blocks = parse_polar(path)
+            # Every block states its own row count; a parser that drops or
+            # invents a row would show up here before it reached a statistic.
+            for b in blocks:
+                n_blocks += 1
+                if b["n_declared"] != len(b["rows"]):
+                    bad_blocks.append(f"{vol}/{stem} Re {b['Re']}: file says {b['n_declared']}, "
+                                      f"parsed {len(b['rows'])}")
+            key = file_key(stem)
+            if key not in ASB_NAME:
+                print(f"  skip {vol}/{stem} (no AeroSandbox geometry)")
+                continue
+            comment = hdr.get("comment", "")
+            config = classify(comment)
+            if config == "other":
+                print(f"  skip {vol}/{stem} ({comment!r}: neither clean nor tripped)")
+                continue
+            xu, xl = trip_locations(comment) if config == "tripped" else (np.nan, np.nan)
+            for b in blocks:
+                base = dict(volume=vol, file=stem, airfoil_label=hdr.get("airfoil", ""),
+                            asb_name=ASB_NAME[key], builder=hdr.get("builder", ""),
+                            config=config, comment=comment, xtr_upper=xu, xtr_lower=xl,
+                            Re=b["Re"], run_file=b["run_file"])
+                if kind == "drag":
+                    for a, cl, cd in b["rows"]:
+                        rows.append(dict(base, alpha=a, CL=cl, CD=cd))
+                else:
+                    # Lift runs step alpha up and then back down (stall hysteresis);
+                    # label each point with its sweep direction.
+                    alphas = [r[0] for r in b["rows"]]
+                    for k, (a, cl, cm) in enumerate(b["rows"]):
+                        if k == 0:
+                            direction = "up"
+                        else:
+                            direction = "up" if a >= alphas[k - 1] else "down"
+                        lift_rows.append(dict(base, alpha=a, CL=cl, CM=cm, sweep=direction))
+    if bad_blocks:
+        raise SystemExit("row count does not match 'Number of angles of attack':\n  "
+                         + "\n  ".join(bad_blocks))
+    print(f"row-count check: all {n_blocks} blocks match their 'Number of angles of attack' line")
+    df = pd.DataFrame(rows)
+    df.to_csv(os.path.join(OUT, "data", "uiuc_experimental.csv"), index=False)
+    print(f"wrote data/uiuc_experimental.csv: {len(df)} points, "
+          f"{df.file.nunique()} files, {df.asb_name.nunique()} airfoils, "
+          f"Re {df.Re.min()}-{df.Re.max()}")
+    lf = pd.DataFrame(lift_rows)
+    lf.to_csv(os.path.join(OUT, "data", "uiuc_experimental_lift.csv"), index=False)
+    print(f"wrote data/uiuc_experimental_lift.csv: {len(lf)} points, "
+          f"{lf.file.nunique()} files, {lf.asb_name.nunique()} airfoils, "
+          f"Re {lf.Re.min()}-{lf.Re.max()}, alpha {lf.alpha.min()}..{lf.alpha.max()}")
 
-# Clean-only Eppler E387 (E), Vol. 4: the file e387_neuralfoil_validation.py reads.
-e = df[(df.volume == "vol4") & (df.asb_name == "e387") & (df.config == "clean")].copy()
-e387 = pd.DataFrame(dict(Re=e.Re, alpha=e.alpha, CL=e.CL, CD=e.CD,
-                         Re_nom_k=(e.Re / 1e3).round().astype(int), airfoil="E387",
-                         source="UIUC_LSAT_vol4_e387_c_drg.txt (NREL_SR-500-34515)"))
-e387 = e387.sort_values(["Re", "alpha"]).reset_index(drop=True)
-e387.to_csv(os.path.join(OUT, "data", "e387_experimental_NREL.csv"), index=False)
-print(f"wrote data/e387_experimental_NREL.csv (clean E387 (E) only): {len(e387)} points, "
-      f"Re_nom_k = {sorted(e387.Re_nom_k.unique())}")
+    # Clean-only Eppler E387 (E), Vol. 4: the file e387_neuralfoil_validation.py reads.
+    e = df[(df.volume == "vol4") & (df.asb_name == "e387") & (df.config == "clean")].copy()
+    e387 = pd.DataFrame(dict(Re=e.Re, alpha=e.alpha, CL=e.CL, CD=e.CD,
+                             Re_nom_k=(e.Re / 1e3).round().astype(int), airfoil="E387",
+                             source="UIUC_LSAT_vol4_e387_c_drg.txt (NREL_SR-500-34515)"))
+    e387 = e387.sort_values(["Re", "alpha"]).reset_index(drop=True)
+    e387.to_csv(os.path.join(OUT, "data", "e387_experimental_NREL.csv"), index=False)
+    print(f"wrote data/e387_experimental_NREL.csv (clean E387 (E) only): {len(e387)} points, "
+          f"Re_nom_k = {sorted(e387.Re_nom_k.unique())}")

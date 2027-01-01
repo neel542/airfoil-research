@@ -15,6 +15,9 @@ polar.txt
 # but airfoil coordinates under data/ are research inputs, not build output
 !data/**/*.dat
 
+# Private contact lists and email drafts, never committed
+outreach/
+
 # Local editor/tooling config
 .claude/
 scrollcraft/builds/

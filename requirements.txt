@@ -12,6 +12,9 @@ scipy==1.13.1
 # Markdown is only needed by build_paper_html.py (PAPER.md -> PAPER.html).
 Markdown==3.9
 pytest==8.4.2
+# Pillow is imported directly by benchmark/langley_ltpt_parse.py (it also comes
+# in through matplotlib, unpinned); pinned to the tested version.
+Pillow==11.3.0
 
 # Optional: true-XFoil validation needs an `xfoil` binary on PATH.
 # There is no pip package; build a headless binary per THIRD_PARTY_XFOIL.md.

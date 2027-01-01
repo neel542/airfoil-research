@@ -23,8 +23,8 @@ Outputs
   data/uiuc_kulfan_fit.csv                    geometry-fit error per airfoil
   data/uiuc_validation_by_airfoil.csv         clean runs, NeuralFoil large
   data/uiuc_validation_by_Re.csv              clean runs, both models
-  data/uiuc_validation_tripped.csv            tripped runs, free vs forced
-  data/uiuc_validation_tripped_subsets.csv    the two tripped subsets the paper quotes
+  data/uiuc_validation_tripped.csv            tripped runs, free vs forced, one row set per file
+  data/uiuc_validation_tripped_subsets.csv    the tripped subsets the paper quotes
   data/uiuc_validation_confidence_bins.csv    calibration table
 """
 
@@ -104,10 +104,16 @@ for (vol, file, Re), g in exp.groupby(["volume", "file", "Re"]):
     if name not in geoms:
         continue
     alphas = g.alpha.to_numpy(float)
+    # trip_u / trip_l are the trip positions stated in the file header, NaN
+    # when that surface has no trip. They are kept as their own columns: the
+    # NeuralFoil inputs xtr_upper / xtr_lower turn a missing trip into 1.0
+    # (free transition), so they cannot tell a one-surface trip from a
+    # two-surface one.
+    trip_u, trip_l = g.xtr_upper.iloc[0], g.xtr_lower.iloc[0]
     modes = [("free", 1.0, 1.0)]
     if cfg == "tripped":
-        xu, xl = g.xtr_upper.iloc[0], g.xtr_lower.iloc[0]
-        modes.append(("forced", xu if np.isfinite(xu) else 1.0, xl if np.isfinite(xl) else 1.0))
+        modes.append(("forced", trip_u if np.isfinite(trip_u) else 1.0,
+                      trip_l if np.isfinite(trip_l) else 1.0))
     for model in MODELS:
         for mode, xu, xl in modes:
             aero = geoms[name].get_aero_from_neuralfoil(
@@ -117,7 +123,8 @@ for (vol, file, Re), g in exp.groupby(["volume", "file", "Re"]):
             for k, (_, r) in enumerate(g.iterrows()):
                 rows.append(dict(volume=r.volume, file=file, asb_name=name,
                                  airfoil_label=r.airfoil_label, config=cfg, NF_mode=mode,
-                                 xtr_upper=xu, xtr_lower=xl, Re=int(Re), alpha=float(r.alpha),
+                                 xtr_upper=xu, xtr_lower=xl, trip_xtr_upper=trip_u,
+                                 trip_xtr_lower=trip_l, Re=int(Re), alpha=float(r.alpha),
                                  WT_CL=float(r.CL), WT_CD=float(r.CD), model=model,
                                  NF_CL=float(cl[k]), NF_CD=float(cd[k]), NF_conf=float(cf[k])))
 df = pd.DataFrame(rows)
@@ -177,32 +184,45 @@ print(f"          (xxlarge: mean|dCL| = {xl.mean_abs_dCL:.3f}  mean|dCD/CD| = {x
 # ─────────────────────────────────────────────────────────────────────────────
 trip = df[(df.config == "tripped") & (df.model == "large")]
 t_rows = []
-for (name, vol), d in trip.groupby(["asb_name", "volume"]):
+# One trip configuration per file, so one row set per file: the trip position
+# is the file's own, not a max/min over files with different trips.
+for (name, vol, file), d in trip.groupby(["asb_name", "volume", "file"]):
     for mode in ("free", "forced"):
-        s = summarise(d[d.NF_mode == mode]); s["asb_name"], s["volume"], s["NF_mode"] = name, vol, mode
-        s["xtr_upper"], s["xtr_lower"] = d.xtr_upper.max(), d.xtr_lower.min()
+        s = summarise(d[d.NF_mode == mode])
+        s["asb_name"], s["volume"], s["file"], s["NF_mode"] = name, vol, file, mode
+        s["trip_xtr_upper"], s["trip_xtr_lower"] = d.trip_xtr_upper.iloc[0], d.trip_xtr_lower.iloc[0]
         t_rows.append(s)
     c = summarise(clean_L[(clean_L.asb_name == name) & (clean_L.volume == vol)])
-    c["asb_name"], c["volume"], c["NF_mode"] = name, vol, "clean-run reference"
+    c["asb_name"], c["volume"], c["file"], c["NF_mode"] = name, vol, file, "clean-run reference"
     t_rows.append(c)
 tripped = pd.DataFrame(t_rows)
 tripped.to_csv(os.path.join(DATA, "uiuc_validation_tripped.csv"), index=False)
 print("\nTripped runs (large): NeuralFoil free vs forced transition, and the clean run for reference:")
-print(tripped[["asb_name", "volume", "NF_mode", "n", "mean_abs_dCL", "mean_abs_err_CD",
-               "mean_err_CD", "mean_conf"]].round(3).to_string(index=False))
+print(tripped[["asb_name", "volume", "file", "NF_mode", "n", "trip_xtr_upper", "trip_xtr_lower",
+               "mean_abs_dCL", "mean_abs_err_CD", "mean_err_CD", "mean_conf"]].round(3).to_string(index=False))
 v4 = trip[trip.volume == "vol4"]
-both = trip[np.isfinite(trip.xtr_upper) & np.isfinite(trip.xtr_lower) & trip.asb_name.isin(OK)]
-# These two subsets are what the paper quotes, so they get written out rather
+trip_ok = trip[trip.asb_name.isin(OK)]
+both = trip_ok[trip_ok.trip_xtr_upper.notna() & trip_ok.trip_xtr_lower.notna()]
+upper_only = trip_ok[trip_ok.trip_xtr_upper.notna() & trip_ok.trip_xtr_lower.isna()]
+# Every tripped run on a benchmark airfoil is in exactly one of the two
+# surface subsets; a trip comment the parser cannot place would break this.
+assert len(both) + len(upper_only) == len(trip_ok), "tripped runs with no parsed trip position"
+# These subsets are what the paper quotes, so they get written out rather
 # than only printed: every n in the text has to trace to a file.
 sub_rows = []
-for lab, d in [("Vol 4 tripped, three airfoils", v4), ("all both-surface trips, benchmark airfoils", both)]:
+for lab, d in [("Vol 4 tripped, three airfoils", v4),
+               ("all tripped runs, benchmark airfoils", trip_ok),
+               ("all both-surface trips, benchmark airfoils", both),
+               ("upper-surface-only trips, benchmark airfoils", upper_only)]:
     for mode in ("free", "forced"):
         s = summarise(d[d.NF_mode == mode])
         s["subset"], s["NF_mode"], s["n_airfoils"] = lab, mode, d.asb_name.nunique()
+        s["n_files"] = d.file.nunique()
+        s["trip_xtr_upper_min"], s["trip_xtr_upper_max"] = d.trip_xtr_upper.min(), d.trip_xtr_upper.max()
         sub_rows.append(s)
         print(f"  {lab}, {mode:>6}: n={int(s.n)} airfoils={d.asb_name.nunique()} mean|dCD/CD| = {s.mean_abs_err_CD:.1%}"
               f"  bias {s.mean_err_CD:+.1%}   mean|dCL| = {s.mean_abs_dCL:.3f}")
-cols = ["subset", "NF_mode", "n", "n_airfoils"]
+cols = ["subset", "NF_mode", "n", "n_airfoils", "n_files"]
 sub = pd.DataFrame(sub_rows)
 sub = sub[cols + [c for c in sub.columns if c not in cols]]
 sub.to_csv(os.path.join(DATA, "uiuc_validation_tripped_subsets.csv"), index=False)

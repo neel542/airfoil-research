@@ -6,8 +6,8 @@ analysis,item,value
 "1 gain beyond A, 10-fold (points)",correction_G,0.456121
 1 lower than A in both directions,correction_F,0
 1 lower than A in both directions,correction_G,0
-1 both cross-tunnel intervals below zero,correction_F,1
-1 both cross-tunnel intervals below zero,correction_G,1
+1 both cross-tunnel intervals below zero,correction_F,0
+1 both cross-tunnel intervals below zero,correction_G,0
 3 within-polar share of leftover squared error,after A,0.779272
 3 sd of leftover residual (log units),after A,0.162579
 3 within-polar share of leftover squared error,after F,0.789933

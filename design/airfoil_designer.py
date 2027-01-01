@@ -83,15 +83,38 @@ def te_deltastar(aero):
             + aero["lower_bl_theta_31"] * aero["lower_bl_H_31"])
 
 
+# Build-error model, shared with manufacturing_robust.py: each Kulfan weight
+# gets a normal error conditioned on lying within BOUND_SIGMA standard
+# deviations, and every perturbed copy must keep MIN_LOCAL_THICKNESS on X_GEOM,
+# so no copy the optimizer sees has crossed surfaces.
+BOUND_SIGMA = 2.5
+MIN_LOCAL_THICKNESS = 0.004
+X_GEOM = np.linspace(0.02, 0.98, 60)
+
+
+def truncated_normal(rng, sigma, size, bound=BOUND_SIGMA):
+    """Independent N(0, sigma) draws conditioned on |draw| <= bound * sigma."""
+    out = np.empty(size)
+    pending = np.ones(size, dtype=bool)
+    while pending.any():
+        draw = rng.normal(0, sigma, pending.sum())
+        accepted = np.abs(draw) <= bound * sigma
+        idx = np.flatnonzero(pending)
+        out[idx[accepted]] = draw[accepted]
+        pending[idx[accepted]] = False
+    return out
+
+
 def make_perturbations(c, seed):
     m = c["manufacturing"]
+    base = [dict(up=np.zeros(8), lo=np.zeros(8), le=0.0)]
     if not m["enabled"]:
-        return [dict(up=np.zeros(8), lo=np.zeros(8), le=0.0)]
+        return base
     rng = np.random.default_rng(seed)
     sw = m["sigma_weight"]
-    base = [dict(up=np.zeros(8), lo=np.zeros(8), le=0.0)]
-    return base + [dict(up=rng.normal(0, sw, 8), lo=rng.normal(0, sw, 8),
-                        le=rng.normal(0, sw * 0.5)) for _ in range(m["n_ensemble"])]
+    return base + [dict(up=truncated_normal(rng, sw, 8), lo=truncated_normal(rng, sw, 8),
+                        le=float(truncated_normal(rng, sw * 0.5, 1)[0]))
+                   for _ in range(m["n_ensemble"])]
 
 
 # --------------------------------------------------------------------------- #
@@ -121,6 +144,7 @@ def solve_one(c, seed, perts):
     for p in perts:
         af = asb.KulfanAirfoil(upper_weights=uw + p["up"], lower_weights=lw + p["lo"],
                                leading_edge_weight=le + p["le"], TE_thickness=te)
+        opti.subject_to(af.local_thickness(x_over_c=X_GEOM) >= MIN_LOCAL_THICKNESS)
         for Re in re_opt:
             aero = af.get_aero_from_neuralfoil(alpha=aoa_opt, Re=Re, model_size=model)
             opti.subject_to(g <= aero["CL"] / aero["CD"])
@@ -150,7 +174,7 @@ def design(c):
         try:
             af, obj = solve_one(c, s, perts)
         except Exception as e:
-            print(f"    seed {s}: solve failed ({type(e).__name__})"); continue
+            print(f"    seed {s}: solve failed, {type(e).__name__}: {e}"); continue
         if obj > best:
             best_af, best = af, obj
     if best_af is None:
@@ -175,38 +199,46 @@ def evaluate(af, c):
     return pd.DataFrame(rows)
 
 
-def xfoil_polar(coords, Re, alphas, xfoil):
+def xfoil_polar(coords, Re, alphas, xfoil, n_iter=300, timeout=180):
+    """DataFrame(alpha, CL, CD, CM) from one viscous XFoil sweep, in the order
+    given, so each point warm-starts from the one before. Shared with
+    xfoil_validate.py.
+
+    The coordinates are repaneled to 160 points (XFoil's panel limit), written
+    with a name line (XFoil prompts for one), and run from a temp dir with a
+    relative filename. A failed or timed-out run comes back empty, with the
+    reason printed."""
     af = asb.Airfoil(coordinates=coords).repanel(n_points_per_side=80)
-    # Sweep internally in fine 0.5-deg steps from 0 up: each viscous solve
-    # warm-starts from a nearby converged point, which is essential for thick /
-    # high-camber low-Re sections. The caller matches its requested alphas
-    # against the accumulated polar.
-    fine = np.arange(0.0, float(max(alphas)) + 0.25, 0.5)
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "af.dat"), "w") as f:
             f.write("design\n")
             for x, y in af.coordinates:
                 f.write(f"{x:.6f} {y:.6f}\n")
-        cmds = (["PLOP", "G F", "", "LOAD af.dat", "PANE", "OPER",
-                 f"VISC {Re:.0f}", "ITER 300", "PACC", "polar.txt", ""]
-                + [f"ALFA {a:.3f}" for a in fine] + ["PACC", "", "QUIT"])
+        cmds = (["PLOP", "G F", "",                 # graphics off (headless)
+                 "LOAD af.dat", "PANE",
+                 "OPER", f"VISC {Re:.0f}", f"ITER {n_iter}",
+                 "PACC", "polar.txt", ""]
+                + [f"ALFA {a:.3f}" for a in alphas]
+                + ["PACC", "", "QUIT"])
         try:
             subprocess.run([xfoil], input="\n".join(cmds) + "\n",
-                           capture_output=True, text=True, timeout=180, cwd=d)
-        except Exception:
+                           capture_output=True, text=True, timeout=timeout, cwd=d)
+        except Exception as e:
+            print(f"  xfoil call failed, {type(e).__name__}: {e}")
             return pd.DataFrame()
         pol = os.path.join(d, "polar.txt")
         if not os.path.exists(pol):
             return pd.DataFrame()
         rows = []
-        for line in open(pol):
-            p = line.split()
-            if len(p) >= 5:
-                try:
-                    rows.append((float(p[0]), float(p[1]), float(p[2])))
-                except ValueError:
-                    continue
-        return pd.DataFrame(rows, columns=["alpha", "CL", "CD"])
+        with open(pol) as f:
+            for line in f:
+                p = line.split()
+                if len(p) >= 5:
+                    try:
+                        rows.append((float(p[0]), float(p[1]), float(p[2]), float(p[4])))
+                    except ValueError:
+                        continue   # header and separator lines
+        return pd.DataFrame(rows, columns=["alpha", "CL", "CD", "CM"])
 
 
 # --------------------------------------------------------------------------- #
@@ -263,7 +295,10 @@ def main(config_path):
         # Always start the sweep at 0 deg: viscous XFoil cold-starts reliably
         # near zero lift and warm-steps up, even if the envelope starts higher.
         alphas = np.arange(0.0, c["envelope"]["AoA"][1] + 0.5, 1.0)
-        pol = xfoil_polar(co, Re, alphas, xf)
+        # sweep in 0.5 degree steps from 0 up: each viscous solve warm-starts
+        # from a nearby converged point, which thick, highly cambered low-Re
+        # sections need. The requested alphas are matched against the polar.
+        pol = xfoil_polar(co, Re, np.arange(0.0, float(max(alphas)) + 0.25, 0.5), xf)
         if pol.empty:
             print(f"  XFoil validation @Re={Re/1e3:.0f}k: no converged points (skipped)")
         if not pol.empty:

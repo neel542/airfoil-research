@@ -44,8 +44,8 @@ Full paper: `PAPER.md` or `PAPER.html`. Short version: `SUMMARY.md`. Methods:
 | `benchmark/` | How wrong is NeuralFoil against real wind tunnels, and why? | The core of the project |
 | `rotor/` | What does that error cost a rotor and an aircraft? | Finished side study |
 | `design/` | Can we design better low-speed airfoils with it? | Earlier work; the manufacturing result is withdrawn |
-| `tools/` | Rebuild every figure, and the HTML paper | Support |
-| `plan/` | What was tried to fix the error, written down before each run | `plan/improve-neuralfoil.md`, five dated entries |
+| `tools/` | Rebuild figures 1-32, and the HTML paper | Support |
+| `plan/` | What was tried to fix the error, written down before each run | `plan/improve-neuralfoil.md`, five dated entries, and two session logs |
 | `data/`, `figures/` | Every result the paper quotes | Checked by `tests/` |
 
 The benchmark, in the order the scripts run:
@@ -63,11 +63,30 @@ The benchmark, in the order the scripts run:
 7. **Try to fix the error, with the rules written first:** `benchmark/testbench.py` (the fixed
    bench), `benchmark/drag_correction.py`, `benchmark/residual_scatter.py`,
    `benchmark/nf_boundary_layer.py` then `benchmark/bl_state_experiment.py`,
-   `benchmark/bl_error_bar_experiment.py`, and `benchmark/drag_correction_figure.py`. One correction
-   survives (11.7 to 10.5 percent mean drag error); the others are in the plan file with their failures.
+   `benchmark/bl_error_bar_experiment.py`, and `benchmark/drag_correction_figure.py`. The best correction
+   takes 11.7 to 10.5 percent mean drag error with whole airfoils held out, but on airfoil-disjoint
+   cross-tunnel splits it carries from UIUC to Princeton and not reliably back, so it fails its written
+   rule. All of them are in the plan file with their failures.
 
 Run any script from the repo root, for example `python benchmark/fit_error_model.py`.
 `pytest tests/` checks that every number in the paper still matches the data.
+
+## New in January 2027
+
+Two questions, each tested on airfoils I had not used for it, with the pass rules written down first. The rules and
+every result, misses included, are in `plan/session-2027-01-01.md`.
+
+- **How big must a promised drag saving be before you believe it?** When NeuralFoil promises under 5 percent less drag,
+  the wind tunnel agrees about 60 percent of the time. At 10 to 20 percent it agrees about 90 percent of the time, and
+  83 percent on 13 newer wings (`benchmark/session_who_wins.py`, `benchmark/session_drag_vol5.py`).
+- **Which airfoils stay stuck in stall?** Sharp noses almost never do, and blunt ones often do. The rule passed on two
+  new sets of airfoils, but the second pass rests on only three stuck runs (`benchmark/session_stuck_in_stall.py`,
+  `benchmark/session_stuck_vol5.py`).
+
+The second set of new wings comes from UIUC Volume 5, which states no licence, so its files are not in this copy. To
+re-run those two scripts, put the lift and drag files from https://m-selig.ae.illinois.edu/pd/pub/lsat/vol5/ in
+`data/uiuc_lsat_vol5/`, and the shapes on pages 317 to 337 of the Volume 5 report in `data/uiuc_vol5_coords.csv`
+(columns `shape,kind,x,y`).
 
 ## What it produces
 
@@ -174,16 +193,21 @@ network, and an upper bound on the network by itself.
 - **L/D** (CL > 0.2, 3,151 points): typically 15% off, 21% on average, and
   **over-predicted by 15%** (20% at Re ≈ 100k). This is the band drawn on every
   L/D figure (`data/error_model.json`).
-- **Trip strips.** Against 885 tripped runs on 15 airfoils (zigzag trip at
-  2%/5% chord, both surfaces), NeuralFoil with free transition under-predicts
-  drag by 15%; with transition forced at the trip location (`xtr_upper`,
-  `xtr_lower`) the bias is 6% (on the precisely documented 2004 runs: 19% → 2%)
-  and lift error falls. The transition inputs work, which had not been checked
-  against experiment before.
+- **Trip strips.** Against 643 tripped points on 13 airfoils (trip on both
+  surfaces, 2% upper and 5% lower chord in all but one 13-point tape file),
+  NeuralFoil with free transition under-predicts drag by 23%; with transition
+  forced at the trip location (`xtr_upper`, `xtr_lower`) the bias is 6% (on the
+  precisely documented 2004 runs: 19% → 2%) and lift error falls by a third.
+  The transition inputs work, which had not been checked against experiment
+  before. Six more files (242 points, S7075 and SD8020) have one upper-surface
+  trip at 25-68% chord: there free transition over-predicts drag by 6%, and
+  forcing it moves the bias to −6% without lowering the error (13% → 15%).
 - **Through stall** (`benchmark/uiuc_stall_validation.py`, 298 clean lift sweeps past
   CLmax, Re 30k-500k): CLmax over-predicted by 0.06 (~6%); stall angle within
   ~1.5° (NeuralFoil ~1° early); past stall the CL error nearly doubles while
-  confidence drops 0.89 → 0.52; CM off by 0.018 (~20% of typical). Measured
+  confidence drops 0.89 → 0.52; CM off by 0.013 (~20% of typical) on the 145
+  runs with a measured CM (the Vol 1-2 lift files hold one constant CM per run,
+  so their 152 runs are left out). Measured
   hysteresis is 0.05 typical but >0.4 in the worst tenth. Figures `24`-`25`;
   data `data/uiuc_stall_validation.csv`.
 - **What `analysis_confidence` tracks: drag, not lift.** Drag error falls
@@ -212,12 +236,16 @@ The whole benchmark then runs again on a separate, older data set: SoarTech
 happened in the Princeton 3×4 ft smoke tunnel between 1986 and 1989, and the
 same archive shares them (`Stec8.zip`, unpacked in `data/soartech8/`).
 
-That gives **127 airfoil and setup blocks, 7,762 drag points and 15,565 lift
-points on 54 airfoils (68 models), Re 60k-300k**. It also gives something
-UIUC doesn't: somebody measured **the actual models with a profiler** and
-published those shapes next to the design ones. Clean and single-trip blocks
-are kept. Flaps, gurney flaps, blowing and mixed setups are dropped. All 68
-models fit the Kulfan shape to under 0.07% of chord.
+That gives **127 airfoil and setup blocks with 7,762 drag points** on 54
+airfoils (68 models) and a flat plate, Re 57k-314k, and **135 lift files with
+15,565 lift points** on 36 of those airfoils and the flat plate, Re 19k-302k
+(1,480 lift points below 55k). It also gives something UIUC doesn't: somebody
+measured **the actual models with a profiler** and published those shapes next
+to the design ones. Clean and trip-strip blocks are kept: 6,481 drag points
+(4,737 clean, 1,744 tripped), of which 6,446 have coordinates (the flat
+plate's 35 do not). Flaps and gurney flaps (563 points) and blowing, clay
+leading edges, high turbulence and mixed setups (718 points) are dropped. All
+68 models fit the Kulfan shape to under 0.07% of chord.
 
 **Clean runs, NeuralFoil `large` on the measured model shape, 4,702 points:**
 
@@ -256,8 +284,8 @@ models fit the Kulfan shape to under 0.07% of chord.
   strip at 20-70% chord): no free-transition bias here, because a mid-chord
   strip sits near natural transition; forcing transition still cuts drag error
   13.5% → 11.8% and lift error 0.084 → 0.071.
-- **Stall** (114 clean lift sweeps past CLmax at Re ≥ 55k, 35 airfoils): CLmax
-  over-predicted by 0.11 (UIUC 0.06), stall angle within ~1.4°. At Re 20-50k
+- **Stall** (115 clean lift sweeps past CLmax at Re ≥ 55k, 36 airfoils): CLmax
+  over-predicted by 0.11 (UIUC 0.06), stall angle within ~1.3°. At Re 20-50k
   (MB253515) NeuralFoil finds no stall before 20°.
 - **Confidence.** Point level replicates at the extremes (30% drag error below
   0.5, 10% above 0.95; lift r = −0.03) but is weaker in between (r = −0.26 vs
@@ -295,7 +323,7 @@ summaries; raw files in `data/soartech8/`.
   bootstrap (B = 2,000) gives 95% intervals **2-5× wider** than the naive point
   bootstrap. Everything survives: drag error 12.3% [11.3, 13.4] UIUC, 11.1%
   [10.3, 12.0] Princeton; L/D bias +15% [12, 18] in both; r(conf, |ΔCD/CD|)
-  −0.43 [−0.50, −0.35] and −0.27 [−0.33, −0.20]; lift r includes zero in both.
+  −0.43 [−0.50, −0.35] and −0.26 [−0.33, −0.20]; lift r includes zero in both.
   The one non-replicating statistic is the airfoil-level rank correlation
   (−0.65 [−0.80, −0.46] vs −0.10 [−0.32, 0.15]), and the correlation anatomy
   shows why: 26% of the confidence variance is between airfoils in the UIUC
@@ -307,8 +335,8 @@ summaries; raw files in `data/soartech8/`.
   attached-flow points. Effects: ×1.87 per decade of (1 − confidence), ×0.43
   per decade of Re, ×1.035 per % camber, no thickness effect. Held-out-airfoil
   MAE 0.074 vs 0.087 constant vs 0.079 six-bin table; Spearman 0.39; 80th/95th
-  percentile bands cover 80%/95%; transfers UIUC→Princeton (0.071 vs 0.085)
-  and back (0.077 vs 0.089). Coefficients + worked examples in
+  percentile bands cover 80%/95%; transfers UIUC→Princeton (0.071 vs 0.083)
+  and back (0.078 vs 0.088), training only on airfoils the test tunnel did not measure. Coefficients + worked examples in
   `data/error_model_fit.json`. Figure `31`.
 
 ## What the error costs a design (`rotor/rotor_uncertainty.py`, `rotor/validate_bemt.py`, `benchmark/repeatability.py`)
@@ -516,11 +544,17 @@ Two example missions show the dial producing genuinely different airfoils:
 
 | Mission | Objectives (priority) | Mfg-robust | Result |
 |---------|-----------------------|:----------:|--------|
-| `delivery_drone` | efficiency + **safety + quiet** (overflies people) | yes (~0.5% chord) | 10.3% thick, CLmax 1.98, worst-case L/D 41; **XFoil 9/9, gap 1.6 L/D** |
-| `small_turbine` | efficiency + **structure** (thick blade) | no (molded) | **13.9% thick**, worst-case L/D 59; XFoil convergence poor past 1.5° (aggressive section - honestly reported) |
+| `delivery_drone` | efficiency + **safety + quiet** (overflies people) | yes (~0.5% chord) | 9.5% thick, CLmax 1.91, worst-case L/D 41; **XFoil 9/9, gap 1.2 L/D** |
+| `small_turbine` | efficiency + **structure** (thick blade) | no (molded) | **18.0% thick** (the upper bound), worst-case L/D 50; XFoil 7/9 at Re 350k (no convergence at 1° and 4°), gap 1.5 L/D |
 
 Same code, opposite designs: the drone is thin/quiet/forgiving, the turbine is
-thick/efficient. The structure weight visibly drives section depth (10% vs 14%).
+thick/efficient. The structure weight visibly drives section depth (9.5% vs 18%).
+The table is from the 16 November 2026 run. The build-error copies are now drawn from
+the same truncated normal as `design/manufacturing_robust.py`, and every copy must keep
+0.4% chord local thickness. Before that, one of the eight drone copies had crossed
+surfaces (minimum thickness -0.23% chord). The drone moved from 10.3% thick, CLmax
+1.98 and XFoil gap 1.6 to the numbers above. The turbine has no build-error copies;
+its old row (13.9%, L/D 59) was out of date before this change.
 The tool also reports XFoil validation *coverage*, so an aggressive design that
 real viscous flow can't sustain is flagged rather than trusted blindly.
 
@@ -564,10 +598,14 @@ python rotor/rotor_uncertainty.py --from-cache  # redo the closure and figures, 
 python rotor/validate_bemt.py             # the solver against 14 measured UIUC propellers (~2 min); --xfoil for the XFoil split
 python rotor/hover_lowre_validation.py    # the solver against 327 measured hover rotors (Harris 2020), zero thrust, and a swirl estimate (~2 min)
 python benchmark/langley_ltpt_parse.py       # NASA Langley LTPT E387 table (TM-4062 Table B1) read off the scanned pages
+                                              # needs poppler (pdftotext, pdfimages): brew install poppler, or apt install poppler-utils
 python benchmark/ltpt_neuralfoil_validation.py # NeuralFoil against the E387 in a third tunnel
 python rotor/zero_thrust_physics.py      # induced power, hub torque and transition as explanations for the zero-thrust gap (~10 s)
 python design/uncertainty_aware_design.py  # confidence-aware optimizer sweep
-python tools/rebuild_all_figures.py       # every figure, from the saved CSVs
+python tools/rebuild_all_figures.py       # figures 1-32, from the saved CSVs
+# figures 33-39 come from their own scripts above: 33-35 rotor/rotor_uncertainty.py,
+# 36 rotor/validate_bemt.py, 37 rotor/printed_rotor.py, 38 rotor/hover_lowre_validation.py,
+# 39 benchmark/drag_correction_figure.py
 ```
 
 New to the project? Start with [`tutorial.ipynb`](tutorial.ipynb) - it designs an

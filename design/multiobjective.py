@@ -31,7 +31,6 @@ import os
 import numpy as np
 import pandas as pd
 import aerosandbox as asb
-import aerosandbox.numpy as anp
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
 os.makedirs(os.path.join(OUT, "figures"), exist_ok=True)
@@ -104,10 +103,12 @@ def solve_one(w, seed):
 
 def solve_profile(name, w, extra_seeds=()):
     best_af, best_obj = None, -np.inf
-    for seed in list(SEEDS) + list(extra_seeds):
+    for k, seed in enumerate(list(SEEDS) + list(extra_seeds)):
         try:
             af, obj = solve_one(w, seed)
-        except Exception:
+        except Exception as e:
+            nm = seed if isinstance(seed, str) else f"warm start {k - len(SEEDS) + 1}"
+            print(f"    profile '{name}' seed {nm}: solve failed, {type(e).__name__}: {e}")
             continue
         if obj > best_obj:
             best_af, best_obj = af, obj

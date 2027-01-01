@@ -87,7 +87,15 @@ the highest multiple of 250 that passes, capped where shaft power would pass
     python printed_rotor.py --refresh-xfoil  solve the XFoil grid again
     python printed_rotor.py --bore 5.0     hub bore in mm; measure the motor's
                                            prop adapter with calipers first
-    python printed_rotor.py --stl-only     rewrite the STL files and stop
+    python printed_rotor.py --stl-only     write the STL files, record their hashes
+                                           and bore in the design JSON, and stop
+    python printed_rotor.py --force        allow STL files that differ from the
+                                           recorded hashes to be replaced
+
+The STL files are checked against the SHA-256 values in
+data/printed_rotor_design.json before anything is written. A run whose files
+would differ (a new bore, say) stops unless --force is given. With no --bore
+the bore on record is used, so a plain run reproduces the committed files.
 
 Inputs  : data/uiuc_experimental.csv, data/soartech8_experimental.csv
           data/error_model_fit.json, data/xfoil_decomposition*.csv (the error model)
@@ -116,6 +124,7 @@ from scipy.interpolate import RegularGridInterpolator
 from scipy.optimize import brentq
 
 import aerosandbox as asb
+import nf_grid
 import rotor_uncertainty as ru
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
@@ -230,15 +239,8 @@ class KulfanSection(ru.Section):
         self.camber_pct = float(kf.max_camber()) * 100
         self.thickness_pct = float(kf.max_thickness()) * 100
         self.alphas, self.Res = ALPHAS, RES
-        A, Rg = np.meshgrid(ALPHAS, RES, indexing="ij")
-        aero = kf.get_aero_from_neuralfoil(alpha=A.ravel(), Re=Rg.ravel(), model_size=ru.MODEL,
-                                           xtr_upper=xtr, xtr_lower=xtr)
-        kw = dict(bounds_error=False, fill_value=None)
-        g = (ALPHAS, RES)
-        self._CL = RegularGridInterpolator(g, aero["CL"].reshape(A.shape), **kw)
-        self._CD = RegularGridInterpolator(g, np.maximum(aero["CD"], 1e-4).reshape(A.shape), **kw)
-        self._conf = RegularGridInterpolator(
-            g, np.clip(aero["analysis_confidence"], 0, 1).reshape(A.shape), **kw)
+        self._CL, self._CD, self._conf = nf_grid.interpolators(
+            kf, ALPHAS, RES, ru.MODEL, xtr_upper=xtr, xtr_lower=xtr)
 
 
 class TableSection(ru.Section):
@@ -327,6 +329,85 @@ def tunnel_section(archive, kf):
 
 
 XFOIL_CACHE = os.path.join(DATA, "printed_rotor_xfoil_polars.csv")
+XFOIL_KEY = os.path.join(DATA, "printed_rotor_xfoil_polars.key.json")
+
+
+def have_xfoil(xd):
+    """True if the XFoil binary the benchmark's runner uses is there. Works
+    with either version of benchmark/xfoil_decomposition.py: the one that
+    carries the path as xd.XFOIL, and the one that finds it through
+    benchmark/xfoil_runner.find_xfoil."""
+    if hasattr(xd, "XFOIL"):
+        return os.path.exists(xd.XFOIL)
+    from xfoil_runner import find_xfoil
+    try:
+        find_xfoil()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def xfoil_cache_key(coords, alphas, Res, n_crit):
+    """What the XFoil cache was solved for: the panel coordinates XFoil was
+    given, the alpha and Reynolds grids, and n_crit. The cache itself holds
+    only Re and alpha, so without this a change to TE or to either grid
+    would quietly reuse polars of another airfoil or grid."""
+    h = hashlib.sha256()
+    for a in (np.round(np.asarray(coords, float), 6), np.round(np.asarray(alphas, float), 3),
+              np.round(np.asarray(Res, float)), np.array([float(n_crit)])):
+        h.update(np.ascontiguousarray(a).tobytes())
+    return dict(sha256=h.hexdigest(), n_panel_points=int(len(coords)), n_crit=float(n_crit),
+                alphas=[float(alphas[0]), float(alphas[-1]), int(len(alphas))],
+                Res=[round(float(r)) for r in Res])
+
+
+def write_xfoil_key(key):
+    with open(XFOIL_KEY, "w") as f:
+        json.dump(key, f, indent=2)
+        f.write("\n")
+
+
+def check_xfoil_cache(pts, key, coords, xd, n_check=3):
+    """Use the cache only if it was solved for this geometry and grid.
+
+    With a key file beside it, the hashes must match. Without one (the cache
+    committed before keys existed), n_check cached points at spread Reynolds
+    numbers are solved again with XFoil; if they agree, the key is written,
+    and if they do not, or XFoil is not available, the run stops."""
+    if os.path.exists(XFOIL_KEY):
+        with open(XFOIL_KEY) as f:
+            have = json.load(f)
+        if have.get("sha256") != key["sha256"]:
+            raise SystemExit(
+                f"{os.path.relpath(XFOIL_CACHE, OUT)} was solved for different panel "
+                f"coordinates, alphas, Reynolds numbers or n_crit than this run asks for "
+                f"(key {have.get('sha256', '?')[:12]} on file, {key['sha256'][:12]} now). "
+                "Run with --refresh-xfoil to solve it again.")
+        return
+    if not have_xfoil(xd):
+        raise SystemExit(f"{os.path.relpath(XFOIL_CACHE, OUT)} has no key file and XFoil is not "
+                         "installed to check it against; build it per THIRD_PARTY_XFOIL.md")
+    from multiprocessing import Pool
+    Re_c = np.sort(pts.Re.unique())
+    picks = []
+    for j, Re in enumerate(Re_c[np.linspace(0, len(Re_c) - 1, n_check).round().astype(int)]):
+        g = pts[pts.Re == Re].sort_values("alpha")
+        picks.append(g.iloc[int(round((j + 1) * (len(g) - 1) / (n_check + 1)))])
+    jobs = [(f"{p.Re:.0f}", coords, float(p.Re), np.array([p.alpha])) for p in picks]
+    with Pool(min(n_check, xd.N_PROC)) as pool:
+        fresh = dict(pool.imap_unordered(xd.run_polar, jobs))
+    for p in picks:
+        got = fresh.get(f"{p.Re:.0f}", {}).get(float(p.alpha))
+        ok = (got is not None and abs(got[0] - p.CL) <= 1e-3 + 1e-3 * abs(p.CL)
+              and abs(got[1] - p.CD) <= 1e-3 * abs(p.CD) + 1e-6)
+        print(f"  XFoil cache check, Re {p.Re:,.0f}, alpha {p.alpha:+.1f}: cached CL {p.CL:.4f} "
+              f"CD {p.CD:.5f}, fresh " + (f"CL {got[0]:.4f} CD {got[1]:.5f}" if got else "no convergence")
+              + ("" if ok else "  MISMATCH"))
+        if not ok:
+            raise SystemExit(f"{os.path.relpath(XFOIL_CACHE, OUT)} does not match a fresh XFoil solve "
+                             "of this geometry; run with --refresh-xfoil")
+    write_xfoil_key(key)
+    print(f"  wrote {os.path.relpath(XFOIL_KEY, OUT)}")
 
 
 def xfoil_section(kf, refresh=False):
@@ -339,22 +420,25 @@ def xfoil_section(kf, refresh=False):
     the solve runs once."""
     alphas = np.round(np.arange(-7.0, 10.01, 0.5), 3)
     Res = np.geomspace(40e3, 320e3, 14)
+    from multiprocessing import Pool
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "benchmark"))
+    import xfoil_decomposition as xd
+
+    coords = xd.panel_coords(kf)
+    key = xfoil_cache_key(coords, alphas, Res, xd.N_CRIT)
     if os.path.exists(XFOIL_CACHE) and not refresh:
         pts = pd.read_csv(XFOIL_CACHE)
+        check_xfoil_cache(pts, key, coords, xd)
     else:
-        from multiprocessing import Pool
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "benchmark"))
-        import xfoil_decomposition as xd
-
-        if not os.path.exists(xd.XFOIL):
-            raise SystemExit(f"XFoil not found at {xd.XFOIL}; build it per THIRD_PARTY_XFOIL.md")
-        coords = xd.panel_coords(kf)
+        if not have_xfoil(xd):
+            raise SystemExit("XFoil not found; build it per THIRD_PARTY_XFOIL.md")
         jobs = [(f"{Re:.0f}", coords, float(Re), alphas) for Re in Res]
         with Pool(xd.N_PROC) as pool:
             results = dict(pool.imap_unordered(xd.run_polar, jobs))
-        pts = pd.DataFrame([dict(Re=float(key), alpha=a, CL=v[0], CD=v[1])
-                            for key, pol in results.items() for a, v in pol.items()])
+        pts = pd.DataFrame([dict(Re=float(k), alpha=a, CL=v[0], CD=v[1])
+                            for k, pol in results.items() for a, v in pol.items()])
         pts.sort_values(["Re", "alpha"]).to_csv(XFOIL_CACHE, index=False, float_format="%.6g")
+        write_xfoil_key(key)
     CL = np.full((len(alphas), len(Res)), np.nan)
     CD = np.full_like(CL, np.nan)
     keep, n_conv = [], 0
@@ -573,25 +657,28 @@ def hub(h, bore_mm):
     return body - hole - mark
 
 
-def write_stl(man, path):
+DESIGN_JSON = os.path.join(DATA, "printed_rotor_design.json")
+DEFAULT_BORE_MM = 6.0      # the bore of the committed files
+
+
+def stl_bytes(man):
+    """Binary STL of a manifold, in mm."""
     mesh = man.to_mesh()
     V = np.asarray(mesh.vert_properties)[:, :3].astype(np.float32)
     F = np.asarray(mesh.tri_verts).astype(np.int64)
     p = V[F]
     nrm = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
     nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
-    with open(path, "wb") as f:
-        f.write(b"printed_rotor.py, E387 test rotor, mm".ljust(80, b" "))
-        f.write(struct.pack("<I", len(F)))
-        rec = np.zeros(len(F), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
-        rec["n"], rec["v"] = nrm, p
-        f.write(rec.tobytes())
-    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+    rec = np.zeros(len(F), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+    rec["n"], rec["v"] = nrm, p
+    return (b"printed_rotor.py, E387 test rotor, mm".ljust(80, b" ")
+            + struct.pack("<I", len(F)) + rec.tobytes())
 
 
 def build_stl(kf, bore_mm):
+    """Every part as STL bytes, in memory. Nothing is written here; see
+    write_stl_checked."""
     import manifold3d as m
-    os.makedirs(HW, exist_ok=True)
     h = hub_height(kf)
     files = {}
     for name, pitch in ARTICLES.items():
@@ -602,7 +689,7 @@ def build_stl(kf, bore_mm):
             + m.Manifold.sphere(1.5, 32).translate((0, 9.0, h)))
         files[name] = man
     files["HUB"] = hub(h, bore_mm)
-    info = {}
+    parts = {}
     for name, man in files.items():
         if man.status() != m.Error.NoError:
             raise RuntimeError(f"{name}: {man.status()}")
@@ -610,16 +697,62 @@ def build_stl(kf, bore_mm):
         if lo[2] < -1e-3:
             raise RuntimeError(f"{name}: part dips {-lo[2]:.2f} mm below the hub base")
         path = os.path.join(HW, f"rotor_{name}.stl" if name != "HUB" else "hub_tare.stl")
-        sha = write_stl(man, path)
+        data = stl_bytes(man)
         vol = man.volume() / 1e3                                     # cm^3
-        info[name] = dict(file=os.path.relpath(path, OUT), sha256=sha,
-                          volume_cm3=round(vol, 2), mass_g=round(vol * RHO_PETG / 1e3, 1),
-                          size_mm=[round(float(v), 1) for v in hi - lo],
-                          genus=int(man.genus()), triangles=int(man.num_tri()))
-        print(f"  {info[name]['file']}: {info[name]['mass_g']} g solid, "
-              f"{info[name]['size_mm'][0]} x {info[name]['size_mm'][1]} x "
-              f"{info[name]['size_mm'][2]} mm")
-    return h, info
+        info = dict(file=os.path.relpath(path, OUT), sha256=hashlib.sha256(data).hexdigest(),
+                    volume_cm3=round(vol, 2), mass_g=round(vol * RHO_PETG / 1e3, 1),
+                    size_mm=[round(float(v), 1) for v in hi - lo],
+                    genus=int(man.genus()), triangles=int(man.num_tri()))
+        parts[name] = dict(path=path, data=data, info=info)
+    return h, parts
+
+
+def recorded_design():
+    """data/printed_rotor_design.json, or None if there is none yet."""
+    if not os.path.exists(DESIGN_JSON):
+        return None
+    with open(DESIGN_JSON) as f:
+        return json.load(f)
+
+
+def write_stl_checked(parts, rec, bore_mm, force):
+    """Write the STL files, but only over the ones on record.
+
+    The committed STLs are the parts the predictions were made for, and
+    data/printed_rotor_design.json holds their SHA-256. If any part built
+    here would differ from the recorded hash, stop unless force is set, so
+    a changed bore or geometry can never replace them by accident. Files
+    whose bytes on disk already match are left untouched."""
+    if rec is not None:
+        differ = [n for n, p in parts.items()
+                  if rec["articles"].get(n, {}).get("sha256") != p["info"]["sha256"]]
+        if differ and not force:
+            raise SystemExit(
+                f"Refusing to overwrite the recorded STL files: {', '.join(differ)} would change "
+                f"(bore {bore_mm} mm here, {rec['blade']['bore_mm']} mm on record in "
+                f"{os.path.relpath(DESIGN_JSON, OUT)}). The committed files are the ones the "
+                "predictions were made for. If the change is intended, run again with --force; "
+                "the new hashes and bore are then written to the JSON.")
+        if differ:
+            print(f"  --force: replacing {', '.join(differ)}")
+    os.makedirs(HW, exist_ok=True)
+    for name, p in parts.items():
+        if os.path.exists(p["path"]):
+            with open(p["path"], "rb") as f:
+                if f.read() == p["data"]:
+                    print(f"  {p['info']['file']}: unchanged, {p['info']['mass_g']} g solid")
+                    continue
+        with open(p["path"], "wb") as f:
+            f.write(p["data"])
+        i = p["info"]
+        print(f"  {i['file']}: wrote, {i['mass_g']} g solid, "
+              f"{i['size_mm'][0]} x {i['size_mm'][1]} x {i['size_mm'][2]} mm")
+    return {n: p["info"] for n, p in parts.items()}
+
+
+def save_design(design):
+    with open(DESIGN_JSON, "w") as f:
+        json.dump(design, f, indent=2, default=float)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -648,7 +781,7 @@ def band(section, pitch, rpms, err, n=N_DRAWS):
                      signed=True, correlated=True)
         T, Q = [], []
         for k in range(n):
-            o, _ = static_solve(rot, 0.0, 1.0 / (1.0 + e[k]))
+            o, _ = static_solve(rot, 0.0, ru.cd_scale_from_error(e[k]))
             T.append(o["T"]); Q.append(o["Q"])
         T, Q = np.array(T), np.array(Q)
         rows.append(dict(rpm=rpm, mu_blade=float(np.average(mu, weights=st.dQ.clip(0))),
@@ -706,16 +839,37 @@ def figure(pred, zero, design):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bore", type=float, default=6.0, help="hub bore, mm")
-    ap.add_argument("--stl-only", action="store_true")
+    ap.add_argument("--bore", type=float, default=None,
+                    help="hub bore, mm (default: the bore on record in data/printed_rotor_design.json, "
+                         f"else {DEFAULT_BORE_MM})")
+    ap.add_argument("--stl-only", action="store_true",
+                    help="write the STL files, record their hashes and bore in the JSON, and stop")
+    ap.add_argument("--force", action="store_true",
+                    help="allow STL files that differ from the hashes on record to be replaced")
     ap.add_argument("--refresh-xfoil", action="store_true", help="rerun XFoil, ignore the cache")
     args = ap.parse_args()
 
+    rec = recorded_design()
+    if args.bore is None:
+        args.bore = float(rec["blade"]["bore_mm"]) if rec is not None else DEFAULT_BORE_MM
     kf = e387()
     print(f"E387, trailing edge {TE * 100:.2f}% chord: thickness "
           f"{kf.max_thickness() * 100:.2f}%, camber {kf.max_camber() * 100:.2f}%")
-    print("Writing STL files ...")
-    h, stl = build_stl(kf, args.bore)
+    print(f"STL files, bore {args.bore} mm ...")
+    h, parts = build_stl(kf, args.bore)
+    stl = write_stl_checked(parts, rec, args.bore, args.force)
+    # record what was written straight away, so the JSON never lags the files,
+    # even if the run stops before the predictions are rewritten
+    if rec is not None:
+        new = json.loads(json.dumps(rec))
+        new["blade"]["bore_mm"], new["blade"]["hub_height_mm"] = args.bore, h
+        for name, info in stl.items():
+            new["articles"].setdefault(name, {}).update(info)
+        if new != rec:
+            save_design(new)
+            print(f"  recorded the new hashes and bore in {os.path.relpath(DESIGN_JSON, OUT)}")
+    elif args.stl_only:
+        print("  no data/printed_rotor_design.json yet; run without --stl-only to write it")
     if args.stl_only:
         return
 
@@ -797,8 +951,7 @@ def main():
         bemt_validation=vb[vb.label == "all 9 in"].to_dict("records"),
         articles=articles,
     )
-    with open(os.path.join(DATA, "printed_rotor_design.json"), "w") as f:
-        json.dump(design, f, indent=2, default=float)
+    save_design(design)
     pred.to_csv(os.path.join(DATA, "printed_rotor_prediction.csv"), index=False, float_format="%.6g")
     zero.to_csv(os.path.join(DATA, "printed_rotor_zero_thrust.csv"), index=False, float_format="%.6g")
     print("  wrote data/printed_rotor_design.json, data/printed_rotor_prediction.csv, "

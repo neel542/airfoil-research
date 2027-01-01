@@ -1,0 +1,113 @@
+"""Results of 1 January 2027 (plan/session-2027-01-01.md): logic on hand-made runs, headline numbers from data/."""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "benchmark"))
+from session_stuck_in_stall import nose_height, read_run  # noqa: E402
+from session_who_wins import LIFTS, drag_at_lifts  # noqa: E402
+
+UP = np.arange(0.0, 13.0)
+CL = np.where(UP <= 10, 0.1 * UP, 1.0 - 0.05 * (UP - 10))
+BACK = np.arange(11.0, 3.0, -1.0)
+
+
+def run(back_cl):
+    return read_run(np.r_[UP, BACK], np.r_[CL, back_cl])
+
+
+def test_stuck_and_recovered_runs():
+    stall, _, gap = run(0.1 * BACK - 0.3)
+    assert stall == 10 and (gap > 0.15).all()
+    assert not (run(np.interp(BACK, UP, CL))[2] > 0.15).any()
+
+
+def test_never_past_stall_is_unusable():
+    assert read_run(np.r_[UP[:11], BACK[1:]], np.r_[CL[:11], 0.1 * BACK[1:]]) is None
+
+
+def test_nothing_to_compare_is_unusable():
+    way_back = np.r_[[9.9, 9.85, 9.8, 9.78, 9.76], -1.0]        # jumps from the stall angle to below the first angle
+    assert read_run(np.r_[UP, way_back], np.r_[CL, np.zeros(6)]) is None
+
+
+def test_volume_5_file_that_stops_early(tmp_path):
+    from session_stuck_vol5 import read_file
+    f = tmp_path / "x_lift.dat"
+    f.write_text("Average Reynolds #:\n 99925.0\nangle Cl Cm\n 1.0 0.2 -0.1\n 2.0 0.3 -0.1\nAverage Reynolds #:\n")
+    (Re, rows), = read_file(f)
+    assert Re == 99925.0 and rows.shape == (2, 3)
+
+
+def test_nose_height_of_a_known_shape():
+    x = np.array([1.0, 0.0125, 0.0, 0.0125, 1.0])
+    y = np.array([0.0, 0.02, 0.0, -0.02, 0.0])
+    assert np.isclose(nose_height(x, y), 2.0)
+
+
+def test_drag_curve_that_turns_back():
+    out = drag_at_lifts(np.array([0.2, 0.6, 0.5, 0.8]), np.array([0.01, 0.02, 0.9, 0.03]))
+    assert np.isclose(np.exp(out[np.isclose(LIFTS, 0.4)][0]), np.sqrt(0.01 * 0.02))
+    assert np.exp(np.nanmax(out)) < 0.031 and np.isnan(out[-1])
+
+
+def test_entry_1_headline():
+    t = pd.read_csv(ROOT / "data/session_stall_princeton_runs.csv")
+    s = t[t.new].groupby("shape").agg(nose=("nose", "mean"), share=("stuck", "mean"))
+    blunt = s.nose > 2.0
+    assert (len(s), blunt.sum(), (s.share[blunt] > 0).sum()) == (23, 7, 4)
+    assert round(s.share[blunt].mean() - s.share[~blunt].mean(), 3) == 0.235
+
+
+def test_entry_2_headline():
+    t = pd.read_csv(ROOT / "data/session_who_wins.csv")
+    s = t[(t.tool == "NeuralFoil") & (t.tunnel == "Illinois (test)")].set_index("promised").right
+    assert (round(s["under 5%"], 1), round(s["10-20%"], 1)) == (59.5, 89.6)
+
+
+def test_entry_3_no_sharp_new_shape_sticks():
+    t = pd.read_csv(ROOT / "data/session_stall_vol5_runs.csv")
+    from session_stuck_vol5 import NEW
+    n = t[t["shape"].isin(NEW) & t.plain]
+    assert len(n) and not n.stuck[n.nose <= 1.6].any() and n.stuck[n.nose > 2.0].any()
+
+
+def test_xfoil_misses_the_stuck_runs():
+    from session_xfoil_loops import score
+    total = np.sum([score(w) for w in ("illinois", "princeton", "vol5")], axis=0)
+    assert total.tolist() == [491, 62, 5, 9, 159]
+
+
+@pytest.mark.skipif(not (ROOT / "data/uiuc_vol5_coords.csv").exists(), reason="Volume 5 states no licence, so its shapes are not shipped")
+def test_nose_still_sorts_above_nine_percent_thickness():
+    from session_stall_explore import tested_runs
+    t = tested_runs()
+    thick = t[t.thick >= 9]
+    sharp, blunt = thick[thick.nose <= 1.6], thick[thick.nose > 2.0]
+    assert (sharp.stuck.sum(), len(sharp), blunt.stuck.sum(), len(blunt)) == (0, 58, 43, 116)
+    assert (t[t.thick < 9].stuck.sum(), (t.thick < 9).sum()) == (1, 107)
+
+
+def test_optimizer_check_headline():
+    d = pd.read_csv(ROOT / "data/session_optimizer_check.csv")
+    start = d[d.level == 0].set_index(["airfoil", "Re"]).xf_cd
+    d["better"] = d.xf_cd.values < start.loc[list(zip(d.airfoil, d.Re))].values
+    s = d[d.level.isin([0.1, 0.2, 0.3]) & d.xf_cd.notna()]
+    assert (s.better.sum(), len(s)) == (113, 128)
+    promised = 1 - d.nf_cd.values / d[d.level == 0].set_index(["airfoil", "Re"]).nf_cd.loc[list(zip(d.airfoil, d.Re))].values
+    sure = d[(d.level >= 0.1) & (promised > 0.0999) & d.xf_cd.notna() & (d.conf >= 0.9)]
+    assert (sure.better.sum(), len(sure)) == (117, 117)
+
+
+def test_volume_5_drag_numbers():
+    import session_drag_vol5 as v
+    cl = np.arange(0.1, 1.31, 0.1)
+    wings = [pd.DataFrame(dict(airfoil=n, polar=n, Re_bin="100k", alpha=np.arange(len(cl)), WT_CL=cl, NF_CL=cl,
+                               WT_CD=cd, NF_CD=0.9 * cd, M_CD=0.9 * cd)) for n, cd in (("a", 0.010), ("b", 0.0115))]
+    got = v.numbers(pd.concat(wings, ignore_index=True))
+    assert got["error"] == pytest.approx(10) and got["bias_top"] == pytest.approx(-10)
+    assert got["right_10_20"] == 100 and got["pairs_10_20"] > 0

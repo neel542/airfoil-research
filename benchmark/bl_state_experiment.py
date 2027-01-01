@@ -49,26 +49,9 @@ def design_bl(d):
     return X
 
 
-class CorrectionBL(dc.Correction):
-    def fit(self, d):
-        X = design_bl(d)[self.feats].to_numpy()
-        y = np.log(d.WT_CD.to_numpy(float) / d.NF_CD.to_numpy(float))
-        ok = np.isfinite(X).all(1) & np.isfinite(y)
-        X, y = X[ok], y[ok]
-        self.mu, self.sd = X.mean(0), X.std(0) + 1e-12
-        Z = (X - self.mu) / self.sd
-        self.b0 = y.mean()
-        self.b = np.linalg.solve(Z.T @ Z + dc.RIDGE * np.eye(Z.shape[1]), Z.T @ (y - self.b0))
-        return self
-
-    def predict(self, d):
-        Z = (design_bl(d)[self.feats].to_numpy() - self.mu) / self.sd
-        return d.NF_CD.to_numpy(float) * np.exp(self.b0 + np.einsum("ij,j->i", Z, self.b))
-
-
 def cand(feats):
     def f(train, test):
-        return CorrectionBL(feats).fit(dc.with_shape(train)).predict(dc.with_shape(test))
+        return dc.Correction(feats, design_bl).fit(dc.with_shape(train)).predict(dc.with_shape(test))
     return f
 
 

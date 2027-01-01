@@ -620,6 +620,9 @@ def check(d, blocks):
             bad.append(f"block {k} (page {bl['page']}): R {bl['R']} not in {sorted(R_SET)}")
         if bl["M"] is None or not 0.03 <= bl["M"] <= 0.13:
             bad.append(f"block {k} (page {bl['page']}): M {bl['M']} outside 0.03 to 0.13")
+        if bl["ptinf"] is None:
+            bad.append(f"block {k} (page {bl['page']}): PTINF unread by both readers; "
+                       "the row would lose its tunnel pressure")
     for k, g in d.groupby("block_id"):
         a = g.alpha_deg.dropna().to_numpy()
         hyst = bool(g.hysteresis.iloc[0])
@@ -743,7 +746,8 @@ def main():
     for k, bl in enumerate(blocks):
         g = d[d.block_id == k]
         both = "".join(c for c, key in (("P", "ptinf"), ("M", "M"), ("R", "R")) if bl[key + "_both"])
-        print(f"  block {k:>2}  page {bl['page']}  R {bl['R']:>6}  M {bl['M']}  PTINF {bl['ptinf']:>2}  "
+        # str() so an unread (None) R or PTINF prints and check() below reports it
+        print(f"  block {k:>2}  page {bl['page']}  R {str(bl['R']):>6}  M {bl['M']}  PTINF {str(bl['ptinf']):>2}  "
               f"rows {len(g):>2}  cd {g.cd.notna().sum():>2}  unread {int(g.unread.ne('').sum())}  "
               f"[both readers: {both or '-'}]  "
               f"{'hysteresis ' if bl['hysteresis'] else ''}{'turbulator' if bl['turbulator'] else ''}")

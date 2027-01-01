@@ -27,11 +27,15 @@ Measure the motor's prop adapter with the caliper, the threaded part the propell
 The files have a 6.0 mm hole. If the adapter is different, regenerate them:
 
 ```bash
-.venv/bin/python rotor/printed_rotor.py --bore 5.0 --stl-only
+.venv/bin/python rotor/printed_rotor.py --bore 5.0 --stl-only --force
 ```
 
-The hole does not touch the blades, so the predictions still stand. Commit the new files anyway,
-so their hashes are on record before testing.
+Without `--force` the script refuses, because every file would change and the committed ones are
+the files the predictions were made for. With it, the script writes the new files and records their
+hashes and the new bore in `data/printed_rotor_design.json`. Later runs then keep that bore. A 5.0 mm
+hole makes each rotor 37.4 g and the hub 9.1 g. The hole does not touch the blades, so the
+predictions still stand. Commit the new files and the JSON together, so the hashes are on record
+before testing.
 
 ## Print settings (Bambu Studio, PETG)
 

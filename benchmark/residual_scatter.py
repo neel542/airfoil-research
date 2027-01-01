@@ -38,38 +38,17 @@ def design_E(d):
 FEATURES_E = ["logRe", "CL", "CL2", "logRe_CL", "CL3", "logRe2", "logRe2_CL", "logRe_CL2"]
 
 
-class CorrectionE(dc.Correction):
-    """Correction A with four more smooth terms. Same ridge, same target."""
-
-    def fit(self, d):
-        X = design_E(d)[self.feats].to_numpy()
-        y = np.log(d.WT_CD.to_numpy(float) / d.NF_CD.to_numpy(float))
-        ok = np.isfinite(X).all(1) & np.isfinite(y)
-        X, y = X[ok], y[ok]
-        self.mu, self.sd = X.mean(0), X.std(0) + 1e-12
-        Z = (X - self.mu) / self.sd
-        self.b0 = y.mean()
-        self.b = np.linalg.solve(Z.T @ Z + dc.RIDGE * np.eye(Z.shape[1]), Z.T @ (y - self.b0))
-        return self
-
-    def predict(self, d):
-        Z = (design_E(d)[self.feats].to_numpy() - self.mu) / self.sd
-        return d.NF_CD.to_numpy(float) * np.exp(self.b0 + np.einsum("ij,j->i", Z, self.b))
-
-
 def candidate_E(train, test):
-    return CorrectionE(FEATURES_E).fit(dc.with_shape(train)).predict(dc.with_shape(test))
+    return dc.Correction(FEATURES_E, design_E).fit(dc.with_shape(train)).predict(dc.with_shape(test))
 
 
 def decompose(d):
     r = d.r.to_numpy()
     mu = r.mean()
-    d = d.assign(r=r)
     a = d.groupby("airfoil").r.transform("mean")
     p = d.groupby("polar").r.transform("mean")
     ss_tot = ((r - mu) ** 2).sum()
     # polar means are taken inside an airfoil: an airfoil's polars all share its airfoil
-    pa = d.assign(p=p).groupby("polar").agg(n=("r", "size"), pm=("p", "first"), am=("r", lambda x: 0)).pm
     ss_air = ((a - mu) ** 2).sum()
     ss_pol = ((p - a) ** 2).sum()
     ss_in = ((r - p) ** 2).sum()
@@ -78,7 +57,8 @@ def decompose(d):
                 n_polars=d.polar.nunique(), points_per_polar=len(d) / d.polar.nunique())
 
 
-def main():
+def main(out_dir=DATA):
+    """out_dir: where the two CSVs go (tests pass a temporary folder)."""
     d = tb.load()
     d = dc.with_shape(d)
     pred = tb.cv_predict(d, dc.candidate(dc.FEATURES["A"]))
@@ -114,13 +94,13 @@ def main():
     res = tb.run({"neuralfoil": tb.neuralfoil, "correction_A": dc.candidate(dc.FEATURES["A"]),
                   "correction_E": candidate_E})
     tb.check_baseline(res)
-    res.to_csv(os.path.join(DATA, "drag_correction_E_bench.csv"), index=False, float_format="%.6g")
+    res.to_csv(os.path.join(out_dir, "drag_correction_E_bench.csv"), index=False, float_format="%.6g")
     for _, row in res[res.candidate != "neuralfoil"].iterrows():
         out.append(dict(analysis="4 change from NeuralFoil, points", item=f"{row.candidate} {row.split}",
                         value=100 * row.vs_neuralfoil))
 
     table = pd.DataFrame(out)
-    table.to_csv(os.path.join(DATA, "residual_scatter.csv"), index=False, float_format="%.6g")
+    table.to_csv(os.path.join(out_dir, "residual_scatter.csv"), index=False, float_format="%.6g")
     pd.set_option("display.width", 140)
     print(table.to_string(index=False))
 

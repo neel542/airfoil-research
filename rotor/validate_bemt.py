@@ -183,7 +183,7 @@ def run_case(case, sec):
         CT, CP = out["T"] / (ru.RHO * n ** 2 * D ** 4), out["P"] / (ru.RHO * n ** 3 * D ** 5)
         rows.append(dict(label=case["label"], family=case["family"], D_in=case["D_in"],
                          pitch_in=case["pitch_in"], blades=case["blades"], drawn=case["drawn"],
-                         rpm=float(m.RPM), Re_75=out["Re_75"], Re_tip=d.Re.iloc[-2],
+                         rpm=float(m.RPM), Re_75=out["Re_75"], Re_tip=d.Re.iloc[-1],
                          CT_meas=float(m.CT), CP_meas=float(m.CP), CT_pred=CT, CP_pred=CP,
                          err_CT=CT / m.CT - 1, err_CP=CP / m.CP - 1,
                          induced_frac=out["induced_frac"], FM=out["FM"],

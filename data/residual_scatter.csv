@@ -14,9 +14,9 @@ analysis,item,value
 3 mean |residual| by CL band (percent),"(0.6, 0.9]",10.0203
 3 mean |residual| by CL band (percent),"(0.9, 1.2]",11.4429
 3 mean |residual| by CL band (percent),"(1.2, 5.0]",13.163
-"4 change from NeuralFoil, points",correction_A UIUC->Princeton,-1.18594
-"4 change from NeuralFoil, points",correction_A Princeton->UIUC,-0.858257
+"4 change from NeuralFoil, points",correction_A UIUC->Princeton,-1.21471
+"4 change from NeuralFoil, points",correction_A Princeton->UIUC,-0.589446
 "4 change from NeuralFoil, points",correction_A airfoil-CV,-1.2099
-"4 change from NeuralFoil, points",correction_E UIUC->Princeton,-1.14121
-"4 change from NeuralFoil, points",correction_E Princeton->UIUC,-1.1768
+"4 change from NeuralFoil, points",correction_E UIUC->Princeton,-1.25725
+"4 change from NeuralFoil, points",correction_E Princeton->UIUC,-0.670753
 "4 change from NeuralFoil, points",correction_E airfoil-CV,-1.30695

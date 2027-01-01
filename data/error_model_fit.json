@@ -11,30 +11,30 @@
     "thickness": "max thickness, % chord"
   },
   "beta": {
-    "one": -1.4838385487673347,
-    "log_unconf": 0.6254141317383468,
-    "log_Re": -0.8418860599889987,
-    "alpha": -0.042569466254629464,
-    "alpha_sq": 0.009246279803912193,
-    "camber": 0.034489158703563005,
-    "thickness": 0.00029906645371114094
+    "one": -1.483838548767324,
+    "log_unconf": 0.6254141317383469,
+    "log_Re": -0.8418860599889982,
+    "alpha": -0.04256946625462963,
+    "alpha_sq": 0.009246279803912058,
+    "camber": 0.034489158703563075,
+    "thickness": 0.0002990664537107911
   },
-  "dispersion_phi": 0.7201069856699382,
+  "dispersion_phi": 0.7201069856699375,
   "n_points": 8211,
   "n_airfoils": 94,
   "cross_validation": {
     "scheme": "10-fold with whole airfoils held out, pooled UIUC + Princeton",
     "mae": {
-      "confidence_Re": 0.07707302213437173,
-      "confidence_only": 0.07939381239393202,
+      "confidence_Re": 0.07707302213437171,
+      "confidence_only": 0.07939381239393203,
       "constant": 0.08673782736636185,
-      "full": 0.07418854709132272,
+      "full": 0.07418854709132265,
       "six_bin_table": 0.07938516686276777
     },
     "spearman": {
       "confidence_Re": 0.2946811012577024,
       "confidence_only": 0.21561702419014703,
-      "constant": NaN,
+      "constant": null,
       "full": 0.3903173536218911,
       "six_bin_table": 0.2752792055002204
     },
@@ -43,43 +43,43 @@
   },
   "cross_tunnel": {
     "train_Princeton_test_UIUC:confidence_Re": {
-      "mae": 0.07919299757582256,
-      "spearman": 0.3599939497696059
+      "mae": 0.07972878919721095,
+      "spearman": 0.3595212814485179
     },
     "train_Princeton_test_UIUC:confidence_only": {
-      "mae": 0.0832276980473632,
+      "mae": 0.08306778917484535,
       "spearman": 0.2899311390629509
     },
     "train_Princeton_test_UIUC:constant": {
-      "mae": 0.0888660943406448,
-      "spearman": NaN
+      "mae": 0.08842713254745208,
+      "spearman": null
     },
     "train_Princeton_test_UIUC:full": {
-      "mae": 0.07711785792521156,
-      "spearman": 0.3981187613142775
+      "mae": 0.07755484474719185,
+      "spearman": 0.38956700438503056
     },
     "train_Princeton_test_UIUC:six_bin_table": {
-      "mae": 0.08321141899948759,
-      "spearman": 0.33371304208117497
+      "mae": 0.08379291486733283,
+      "spearman": 0.3337303868648106
     },
     "train_UIUC_test_Princeton:confidence_Re": {
-      "mae": 0.07392892651758258,
-      "spearman": 0.22867349413297602
+      "mae": 0.07269195691210109,
+      "spearman": 0.22530896946639614
     },
     "train_UIUC_test_Princeton:confidence_only": {
-      "mae": 0.07421996205950009,
+      "mae": 0.07301193068677195,
       "spearman": 0.14910512240189513
     },
     "train_UIUC_test_Princeton:constant": {
-      "mae": 0.08468567037908967,
-      "spearman": NaN
+      "mae": 0.08274421627916843,
+      "spearman": null
     },
     "train_UIUC_test_Princeton:full": {
-      "mae": 0.07113155740526725,
-      "spearman": 0.357007517297805
+      "mae": 0.07063241001744794,
+      "spearman": 0.3606379044173088
     },
     "train_UIUC_test_Princeton:six_bin_table": {
-      "mae": 0.0743454588029472,
+      "mae": 0.07289868221428501,
       "spearman": 0.20805143600441828
     }
   },

@@ -31,7 +31,8 @@ import shutil
 import numpy as np
 import pandas as pd
 import aerosandbox as asb
-import aerosandbox.numpy as anp
+
+from airfoil_designer import truncated_normal
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
 os.makedirs(os.path.join(OUT, "figures"), exist_ok=True)
@@ -61,16 +62,9 @@ X_GEOM = np.linspace(0.02, 0.98, 60)
 
 
 def _truncated_normal(rng, sigma, size):
-    """Independent N(0,sigma) draws conditioned on +/- BOUND_SIGMA sigma."""
-    out = np.empty(size)
-    pending = np.ones(size, dtype=bool)
-    while pending.any():
-        draw = rng.normal(0, sigma, pending.sum())
-        accepted = np.abs(draw) <= BOUND_SIGMA * sigma
-        idx = np.flatnonzero(pending)
-        out[idx[accepted]] = draw[accepted]
-        pending[idx[accepted]] = False
-    return out
+    """Independent N(0,sigma) draws conditioned on +/- BOUND_SIGMA sigma.
+    The sampler lives in airfoil_designer.py, which uses the same one."""
+    return truncated_normal(rng, sigma, size, bound=BOUND_SIGMA)
 
 
 def make_perturbations(n, seed):
@@ -179,10 +173,12 @@ def solve(robust_to_mfg, seed):
 
 def solve_best(robust_to_mfg, extra_seeds=()):
     best_af, best = None, -np.inf
-    for s in list(SEEDS) + list(extra_seeds):
+    for k, s in enumerate(list(SEEDS) + list(extra_seeds)):
         try:
             af, g = solve(robust_to_mfg, s)
-        except Exception:
+        except Exception as e:
+            name = s if isinstance(s, str) else f"warm start {k - len(SEEDS) + 1}"
+            print(f"    seed {name}: solve failed, {type(e).__name__}: {e}")
             continue
         if g > best:
             best_af, best = af, g
@@ -191,17 +187,15 @@ def solve_best(robust_to_mfg, extra_seeds=()):
     return best_af
 
 
-def worst_case_LD(af, perts=None):
-    """Worst-case L/D over the fine envelope; if perts given, over the worst of
-    all (perturbation, Re, AoA) too. Returns scalar worst-case."""
-    realizations = perts if perts is not None else [TRAIN_PERTS[0]]
+def worst_case_LD(af):
+    """Worst-case L/D of the as-designed shape over the fine envelope."""
+    a = perturbed_airfoil(af.upper_weights, af.lower_weights, af.leading_edge_weight,
+                          TRAIN_PERTS[0])
     worst = np.inf
-    for p in realizations:
-        a = perturbed_airfoil(af.upper_weights, af.lower_weights, af.leading_edge_weight, p)
-        for Re in RE_EVAL:
-            aero = a.get_aero_from_neuralfoil(alpha=AOA_EVAL, Re=Re, model_size=MODEL)
-            ld = np.atleast_1d(aero["CL"]) / np.atleast_1d(aero["CD"])
-            worst = min(worst, float(np.min(ld)))
+    for Re in RE_EVAL:
+        aero = a.get_aero_from_neuralfoil(alpha=AOA_EVAL, Re=Re, model_size=MODEL)
+        ld = np.atleast_1d(aero["CL"]) / np.atleast_1d(aero["CD"])
+        worst = min(worst, float(np.min(ld)))
     return worst
 
 
