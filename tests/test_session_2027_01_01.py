@@ -111,3 +111,9 @@ def test_volume_5_drag_numbers():
     got = v.numbers(pd.concat(wings, ignore_index=True))
     assert got["error"] == pytest.approx(10) and got["bias_top"] == pytest.approx(-10)
     assert got["right_10_20"] == 100 and got["pairs_10_20"] > 0
+
+
+def test_mack_n_crit_does_not_lower_the_error():
+    t = pd.read_csv(ROOT / "data/session_review_checks.csv")
+    e = t[t.part == "Mack n_crit"].set_index("group").value
+    assert [round(e[k], 1) for k in ("n_crit 9", "Mack, above 0.01 Hz", "Mack, above 1 Hz")] == [11.1, 12.8, 19.2]

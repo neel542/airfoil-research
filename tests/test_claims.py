@@ -981,7 +981,7 @@ def test_rotor_amplification_and_loop_gain_claims_are_current():
 
 
 def test_pytest_is_a_declared_dependency():
-    """The suite is the only guard on every number in the paper, so the runner
+    """The suite is the only guard on the numbers in the paper, so the runner
     itself has to be installable from the pinned requirements. It was missing,
     which meant a clean checkout could not run the tests at all."""
     req = open(os.path.join(ROOT, "requirements.txt"), encoding="utf-8").read()

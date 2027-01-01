@@ -547,7 +547,7 @@ bootstrap interval of 9.1 to 12.9 percent and UIUC reading 4.8 percent higher.
 NeuralFoil differs from each of them by 9.7 to 10.5 percent on those same
 points. On 52 percent of them it lands closer to the
 Princeton value than the UIUC measurement does. And from Re = 200,000 up,
-all three numbers collapse to 6 to 8 percent. That is the level at which these
+all three numbers collapse to 6 to 9 percent. That is the level at which these
 two archives stop agreeing, but it is a different quantity from the
 repeatability of either tunnel. The physical models, recorded geometries,
 dates and data-reduction pipelines also differ. Jewel Barlow, who directs the
@@ -768,7 +768,7 @@ incidence, +0.19 in the 40,000 to 130,000 band, which is precisely the result
 the hypothesis predicts. Choose the surface by the sign of lift instead and
 the same points give −0.22. The disagreement is confined to the alpha window
 from −3 to 0 degrees, where 336 of 599 points sit below zero lift; from 0
-degrees upward the two definitions agree to three decimal places. The
+degrees upward the two definitions agree to within 0.003. The
 positive version of this finding is a property of the variable, not of the
 flow.
 
@@ -788,7 +788,7 @@ eye), which is worth about 0.7 in n_crit against the 3.8 needed. At Princeton it
 does not. *Airfoils at Low Speeds*, page 6, gives 0.56 percent at Re = 60,000
 falling to 0.17 percent at 300,000, worth 2.9 in n_crit against the 3.5 needed.
 Setting n_crit from those values does not lower the drag error, it raises it from
-11.1 to at least 12.8 percent.
+11.1 to about 13 percent at best.
 
 So turbulence can explain the trend at Princeton and cannot explain it at UIUC. At
 Re = 60,000 on the Princeton set, n_crit = 9 over-predicts drag by 11.6
@@ -859,8 +859,9 @@ survives:
 | Drag error, confidence above 0.95 (%) | 9.1 [8.3, 10.0] | 9.6 [8.9, 10.4] | 9.4 [8.9, 9.9] |
 
 Brackets are the airfoil-resampled 95 percent intervals. Read them and a few
-things become clear. The overall drag bias can't be told apart from zero in
-either tunnel. The L/D over-prediction can. The drag correlation with
+things become clear. The overall drag bias can't be told apart from zero at
+UIUC, and in Princeton it's only just above zero. The L/D over-prediction is clear
+in both. The drag correlation with
 confidence is firmly negative in both tunnels, and the lift correlation
 includes zero in both. Only one statistic really fails to repeat, and that's
 the airfoil-level rank correlation, whose Princeton interval straddles zero.
@@ -1215,7 +1216,7 @@ percent error in section drag is 0.74 at the 5th percentile, 0.68 at the
 median and 0.63 at the 95th. It is below one at every point of the
 distribution, and remarkably steady across it. The error compounds inside the
 loop and still arrives at the aircraft smaller than it started, because
-payload and structure make up 60 percent of the aircraft and neither of them
+payload and structure make up 56 percent of the aircraft and neither of them
 cares about drag.
 
 Both halves of that sentence matter. A designer who reads the amplification
@@ -1494,8 +1495,8 @@ points.
 Know when to trust the stand-in, and know what to trust it about. From
 Re = 100,000 up, NeuralFoil's drag lands within 7 to 10 percent of
 measurement and its lift within a few hundredths for ordinary shapes. That
-holds in two separate tunnels. From Re = 200,000 up its drag error is no
-bigger than the disagreement between those tunnels, so at those speeds it
+holds in two separate tunnels. From Re = 200,000 up its drag error is about
+the same size as the disagreement between those tunnels, so at those speeds it
 has reached the limit of what the experiments can check. Below Re = 100,000,
 for very cambered high-lift shapes, and for L/D in general, it turns
 optimistic.
@@ -1674,7 +1675,7 @@ of those conditions, and puts an honest error bar on every number.
 
 The stand-in is accurate on drag from Re = 100,000 up, optimistic below that
 and for high-lift shapes, and the same in both labs. From Re = 200,000 up
-its drag error is no bigger than the disagreement between those labs. Almost
+its drag error is about the same size as the disagreement between those labs. Almost
 all of its error is XFoil's, inherited faithfully; the network itself adds
 about 3 percent on drag and 0.01 on lift, and lands slightly closer to
 reality than the solver it copies. Its confidence score is a usable warning
@@ -1816,5 +1817,5 @@ cited below.
 *Reproducibility: all code, configuration files, extracted data as CSV, the
 fitted error model as JSON, and every figure are in the project repository.
 Software versions are pinned and random seeds are fixed. Every study writes
-its data to disk before making any plots, and a test suite pins every number
-quoted in this paper to those data files.*
+its data to disk before making any plots, and a test suite checks the headline numbers
+in this paper against those data files.*

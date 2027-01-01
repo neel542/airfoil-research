@@ -115,3 +115,6 @@ favourite of ten,UIUC (test),delivered share of promised,40,101.67483032122252,9
 favourite of ten,UIUC (test),truly the best,40,70.22916666666667,55.65669127086008,77.01114130434783
 favourite of ten,Princeton,delivered share of promised,54,92.47669337326396,86.03806757156305,102.57532865115505
 favourite of ten,Princeton,truly the best,54,43.74528301886792,39.07454375981162,51.45072115384615
+Mack n_crit,n_crit 9,"mean drag error, Princeton",4702,11.103831032910644,,
+Mack n_crit,"Mack, above 0.01 Hz","mean drag error, Princeton",4702,12.798776283901603,,
+Mack n_crit,"Mack, above 1 Hz","mean drag error, Princeton",4702,19.201238370472197,,

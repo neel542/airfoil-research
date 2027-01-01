@@ -6,9 +6,10 @@ Numbers that two reviews of the journal draft (1 January 2027) asked for. Nothin
      are most likely the same physical models, carried from Princeton to Illinois.
   3. NeuralFoil's error minus the disagreement between the archives, on the same points.
   4. The favourite of ten in the ranking test, with intervals.
+  5. Princeton drag error when n_crit follows that tunnel's own turbulence through Mack's correlation.
 
 Inputs : data/session_matched_cl_points.csv, data/cross_tunnel_comparison.csv, data/soartech8_neuralfoil_validation.csv,
-         data/uiuc_lsat (file headers), data/xfoil_decomposition.csv
+         data/uiuc_lsat (file headers), data/xfoil_decomposition.csv, data/session_ncrit_grid.npz
 Output : data/session_review_checks.csv
 Run    : python benchmark/session_review_checks.py
 """
@@ -19,6 +20,7 @@ import re
 import numpy as np
 import pandas as pd
 
+from session_ncrit_re import interp_cd
 from session_who_wins import DATA, curves, favourite
 
 N_BOOT = 2000
@@ -61,6 +63,18 @@ def favourite_by_resample(q, boots=200):
     return r[0], np.percentile(r[1:], [2.5, 97.5], axis=0)
 
 
+def mack_error(x):
+    """Mean drag error, percent, in Princeton at n_crit 9 and at Mack's n_crit for the two turbulence cut-offs (SoarTech 8, page 6)."""
+    p = (x.tunnel == "Princeton").to_numpy()
+    logcd = np.log(np.load(os.path.join(DATA, "session_ncrit_grid.npz"))["cd"][p].astype(float))
+    error = lambda n: 100 * np.abs(interp_cd(logcd, n) / x.WT_CD[p].to_numpy() - 1).mean()
+    out = {"n_crit 9": error(np.full(p.sum(), 9.0))}
+    for cut, percent in {"above 0.01 Hz": (0.563, 0.358, 0.188, 0.170), "above 1 Hz": (0.050, 0.064, 0.017, 0.008)}.items():
+        n = -8.43 - 2.4 * np.log(np.array(percent) / 100)
+        out["Mack, " + cut] = error(np.interp(np.log(x.Re[p]), np.log([60e3, 100e3, 200e3, 300e3]), n))
+    return p.sum(), out
+
+
 def main():
     rows = []
     add = lambda part, group, what, n, v, scale=100: rows.append((part, group, what, n, *(scale * x for x in v)))
@@ -93,6 +107,9 @@ def main():
         v, ci = favourite_by_resample(curves(q))
         for k, what in enumerate(("delivered share of promised", "truly the best")):
             add("favourite of ten", name, what, q.airfoil.nunique(), (v[k], ci[0][k], ci[1][k]), 1)
+    n, errors = mack_error(x)
+    for name, e in errors.items():
+        add("Mack n_crit", name, "mean drag error, Princeton", int(n), (e, np.nan, np.nan), 1)
     t = pd.DataFrame(rows, columns="part group what n value low high".split())
     t.to_csv(os.path.join(DATA, "session_review_checks.csv"), index=False)
     print(t.round(1).to_string(index=False))

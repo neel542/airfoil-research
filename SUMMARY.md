@@ -1,7 +1,7 @@
 # The short version
 
-Plain language. Same numbers as the paper, all of them pinned to the data
-files by the test suite.
+Plain language. Same numbers as the paper, and the test suite checks the main
+ones against the data files.
 
 ## The problem
 

@@ -355,8 +355,8 @@ Results in section 3.5 of PAPER.md; data
 
 Pinned dependencies in `requirements.txt`; fixed RNG seeds for all perturbation
 ensembles and bootstraps; every study writes its data to CSV before plotting;
-`tests/test_claims.py` pins every number quoted in PAPER.md, README.md and this
-file to the data files (25 tests). The config-driven
+`tests/test_claims.py` checks the headline numbers in PAPER.md, README.md and this
+file against the data files. The config-driven
 tool (`design/airfoil_designer.py` + `configs/*.yaml`) reproduces any mission design
 from a single spec.
 
