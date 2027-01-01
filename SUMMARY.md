@@ -43,8 +43,8 @@ in a typical case. Lift is off by a few hundredths. Both tunnels say the
 same thing. Down at the slowest speeds the drag error climbs to roughly 20
 percent.
 
-But almost none of that is the network's fault. XFoil misses the tunnels by
-12 percent at those same points. NeuralFoil differs from XFoil by under 3
+But almost none of that is the network's fault. Over all the points, XFoil
+misses the tunnels by 12 percent. NeuralFoil differs from XFoil by under 3
 percent, and it actually lands a little closer to the measurements than
 XFoil does. Odd, but it makes sense. Fit a network to hundreds of thousands
 of XFoil runs and you smooth away some of XFoil's own scatter. So a bigger
@@ -68,9 +68,8 @@ not be treated as a reproducibility ceiling.
 
 The confidence score turned out to be a drag warning and nothing else. High
 confidence, drag error around 9 percent. Low confidence, around 32 percent.
-Lift error? Ignores the score completely. And what the score is really
-picking up on is where XFoil's physics falls apart, which is more than it
-was built to do.
+Lift error? Ignores the score completely. A low score also marks the places
+where XFoil's physics falls apart, which is more than it was built to do.
 
 The error bars on errors and biases got two to five times wider once I counted airfoils instead
 of data points, because a hundred readings off one wing aren't a hundred

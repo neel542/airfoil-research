@@ -388,9 +388,9 @@ point-by-point inside that window, so the residual is the blade-element model or
   much as to the surrogate; the mechanism belongs to everyone.
 - **Diluted, then compounded, then diluted.** At fixed weight a 7.4% section
   drag error (what the model expects on *this* blade, not the 11.7% pooled)
-  arrives as a **2.9%** hover-power error, because two thirds of hover power is
-  induced. Close the design loop, letting battery mass feed back into weight,
-  and the power error roughly **doubles (2.3-2.5x)**. Take-off weight still
+  arrives as a **2.9%** hover-power error, because 63% of hover power is
+induced. Close the design loop, letting battery mass feed back into weight,
+  and the power error more than **doubles (2.3-2.5x)**. Take-off weight still
   moves less than the drag error: the **amplification factor is 0.63-0.74**,
   steady across the distribution. In grams, the 90% interval of the measured
   error is worth about **3.5 kg on a 15.7 kg aircraft**.
@@ -549,8 +549,7 @@ Two example missions show the dial producing genuinely different airfoils:
 
 | Mission | Objectives (priority) | Mfg-robust | Result |
 |---------|-----------------------|:----------:|--------|
-| `delivery_drone` | efficiency + **safety + quiet** (overflies people) | yes (~0.5% chord) | 9.5% thick, CLmax 1.91, worst-case
-L/D 41.5; **XFoil 9/9, gap 1.2 L/D** |
+| `delivery_drone` | efficiency + **safety + quiet** (overflies people) | yes (~0.5% chord) | 9.5% thick, CLmax 1.91, worst-case L/D 41.5; **XFoil 9/9, gap 1.2 L/D** |
 | `small_turbine` | efficiency + **structure** (thick blade) | no (molded) | **18.0% thick** (the upper bound), worst-case L/D 50; XFoil 7/9 at Re 350k (no convergence at 1° and 4°), gap 1.5 L/D |
 
 Same code, opposite designs: the drone is thin/quiet/forgiving, the turbine is
@@ -602,8 +601,7 @@ python rotor/rotor_uncertainty.py         # the drag error through a hover rotor
 python rotor/rotor_uncertainty.py --explore     # just the rotor sizing sweep
 python rotor/rotor_uncertainty.py --from-cache  # redo the closure and figures, reuse the Monte Carlo
 python rotor/validate_bemt.py             # the solver against 14 measured UIUC propellers (~2 min); --xfoil for the XFoil split
-python rotor/hover_lowre_validation.py    # the solver against 327 measured
-hover points on 15 rotors (Harris 2020), zero thrust, and a swirl estimate (~2 min)
+python rotor/hover_lowre_validation.py    # the solver against 327 measured hover points on 15 rotors (Harris 2020), zero thrust, and a swirl estimate (~2 min)
 python benchmark/langley_ltpt_parse.py       # NASA Langley LTPT E387 table (TM-4062 Table B1) read off the scanned pages
                                               # needs poppler (pdftotext, pdfimages): brew install poppler, or apt install poppler-utils
 python benchmark/ltpt_neuralfoil_validation.py # NeuralFoil against the E387 in a third tunnel

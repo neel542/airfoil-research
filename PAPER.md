@@ -36,7 +36,7 @@ turns any prediction into an expected drag error.
 What came out. NeuralFoil's drag is off by 11 to 12 percent on average, 8
 percent in a typical case, and its lift by 0.07 to 0.09. Both tunnels agree.
 At Re = 60,000 the drag error grows to 17 to 22 percent. Almost none of that
-belongs to the network. XFoil misses the same points by 12 percent, and
+belongs to the network. Over all points XFoil misses by 12 percent, and
 NeuralFoil differs from XFoil by only 2.8 percent. The two errors track each
 other at r = 0.95. NeuralFoil even lands closer to the tunnel than XFoil
 does, on 55 percent of points. Match every Princeton polar to its nearest
@@ -790,7 +790,8 @@ intensity of 0.070 percent and n_crit = 7 at 0.161 percent. Going from one to
 the other as the tunnel slows asks the intensity to rise by a factor of 2.3.
 Both tunnels have published their turbulence. At UIUC it behaves as he says: it
 hardly changes with speed (Selig, Deters and Williamson, 2011, figure 5, read by
-eye), which is worth at most about 0.7 in n_crit against the 3.8 needed. At Princeton it
+eye), which is worth at most about 0.7 in n_crit against the 3.8 needed from
+Re = 100,000 up, or 5.4 from 60,000. At Princeton it
 does not. *Airfoils at Low Speeds*, page 6, gives 0.56 percent at Re = 60,000
 falling to 0.17 percent at 300,000, worth 2.9 in n_crit against the 3.4 needed.
 Setting n_crit from those values does not lower the drag error, it raises it from
@@ -1077,8 +1078,8 @@ Two limits carry into everything that follows. These propellers reach Re
 Nothing in the database reaches it, so this validates the solver below its
 operating point, in the harder regime, not at it. And below Re 40,000 the
 comparison stops being about the solver: every propeller under-predicts
-thrust by 14 to 37 percent there, the measured thrust coefficient moves by
-32 percent at most with RPM, and NeuralFoil's SDA1075 polar stalls at CL
+thrust by 14 to 37 percent there, the measured thrust coefficient changes by
+40 percent at most between its lowest and highest RPM values, and NeuralFoil's SDA1075 polar stalls at CL
 0.80 near 7 degrees at Re 40,000
 then recovers to 1.26 at 12 degrees by 60,000. That early stall sits below the
 60,000 floor of the benchmark, so this paper has no measurement to say
@@ -1169,8 +1170,8 @@ else.
 
 So at fixed weight the answer to the first half of Govindarajan's question is
 that the error is diluted, not amplified. A 7.4 percent section drag error
-arrives as a 2.9 percent hover power error, because two thirds of hover power
-is induced and no drag error can touch it.
+arrives as a 2.9 percent hover power error, because 63 percent of hover
+power is induced and no drag error can touch it.
 
 **And that part generalises.** Push the same fully correlated 11.7 percent
 drag error through every one of the 28 in-envelope rotors in the sizing sweep
@@ -1334,7 +1335,8 @@ is withdrawn.
 ### 3.9 Putting the measured confidence inside the optimizer
 
 Section 3.1 showed the confidence score is a reliable warning about drag
-error. Section 3.3 showed the warning is mostly about XFoil's physics. And
+error. Section 3.3 showed the warning covers XFoil's physics as well as the
+network's copying. And
 where confidence is low, drag is what carries the L/D error. So put the
 warning inside the optimizer.
 
@@ -1527,8 +1529,8 @@ reliably back, and six further corrections did not add a reliable second gain.
 
 **A benchmark number is worth what it does downstream.** Eleven point seven
 percent is a scoreboard entry until someone asks what it costs. Section 3.5
-follows it: through a hovering rotor, where two thirds of the power is induced
-and untouchable, so a 7.4 percent section drag error over the blade arrives as
+follows it: through a hovering rotor, where 63 percent of the power is
+induced and untouchable, so a 7.4 percent section drag error over the blade arrives as
 a 2.9 percent power error; then through a design loop, where battery mass
 feeds back into weight and weight back into power, and a tail-case drag error
 of 19 percent becomes 18 percent of hover power but only 14 percent of
