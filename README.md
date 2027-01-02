@@ -73,21 +73,29 @@ Run any script from the repo root, for example `python benchmark/fit_error_model
 
 ## New in January 2027
 
-Two questions, each tested on airfoils I had not used for it, with the pass rules written down first. Claude, an AI
-assistant, wrote the rules and the scripts and ran them at my request. The rules and every result, misses included, are
-in `plan/session-2027-01-01.md`.
+Three questions, each with the pass rules written down first. The first two were tested on airfoils I had not used for
+them, the third on other runs of mostly the same airfoils. Claude, an AI assistant, wrote the rules and the scripts and
+ran them at my request. The rules and every result, misses included, are in `plan/session-2027-01-01.md`.
 
 - **How big must a promised drag saving be before you believe it?** When NeuralFoil promises under 5 percent less drag,
   the wind tunnel agrees about 60 percent of the time. At 10 to 20 percent it agrees about 90 percent of the time, and
-  83 percent on 13 newer wings (`benchmark/session_who_wins.py`, `benchmark/session_drag_vol5.py`).
-- **Which airfoils stay stuck in stall?** Sharp noses almost never do, and blunt ones often do. The rule passed on two
-  new sets of airfoils, but the second pass rests on only three stuck runs (`benchmark/session_stuck_in_stall.py`,
-  `benchmark/session_stuck_vol5.py`).
+  83 percent on 13 newer wings (`benchmark/session_who_wins.py`, `benchmark/session_drag_vol5.py`). Part of the doubt is
+  in the measurements. On the 15 airfoils both tunnels tested, one tunnel named the other's lower-drag airfoil no more
+  often than NeuralFoil did. That was checked afterwards (`benchmark/session_review_followup.py`).
+- **Which airfoils stay stuck in stall?** In this data sharp noses almost never do, and blunt ones often do. The rule
+  passed on two new sets of airfoils, but the second pass rests on only three stuck runs
+  (`benchmark/session_stuck_in_stall.py`, `benchmark/session_stuck_vol5.py`). Published tests from other tunnels did not
+  confirm it (`benchmark/session_other_tunnels.py`), and two of four steps in my explanation of the cause failed
+  (`benchmark/session_stall_cause.py`).
+- **Does a sudden loss of lift past the peak warn of it?** In the test, 17 of 23 sudden stalls stuck, against 3 of 109
+  gentle ones. But most of the 17 are on one airfoil, S1223, and most of the stuck runs in that test had been counted
+  before (`benchmark/session_sudden_drop.py`, `benchmark/session_stall_followup.py`).
 
-The 13 newer wings come from UIUC Volume 5, which states no licence, so its files are not in this copy. The 83 percent
-and the Volume 5 stall result therefore cannot be rebuilt from this copy alone. Four scripts need the files:
-`session_stuck_vol5.py`, `session_drag_vol5.py`, `session_stall_explore.py` and `session_xfoil_loops.py`. To run them, put
-the lift and drag files from https://m-selig.ae.illinois.edu/pd/pub/lsat/vol5/ in `data/uiuc_lsat_vol5/`. Then type the
+The 13 newer wings come from UIUC Volume 5, which states no licence, so its files are not in this copy. The 83 percent,
+the Volume 5 stall result and the sudden-loss test therefore cannot be rebuilt from this copy alone, though their results
+are in `data/`. Seven scripts need the files: `session_stuck_vol5.py`, `session_drag_vol5.py`, `session_stall_explore.py`,
+`session_xfoil_loops.py`, `session_stall_cause.py`, `session_sudden_drop.py` and `session_stall_followup.py`. To run them,
+put the lift and drag files from https://m-selig.ae.illinois.edu/pd/pub/lsat/vol5/ in `data/uiuc_lsat_vol5/`. Then type the
 shapes on pages 317 to 337 of the Volume 5 report into `data/uiuc_vol5_coords.csv`, with the columns `shape,kind,x,y` and
 `design` or `measured` as the kind.
 

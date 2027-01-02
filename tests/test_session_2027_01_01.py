@@ -141,3 +141,55 @@ def test_confidence_follows_both_errors():
 def test_e387_shape_description_shift():
     t = pd.read_csv(ROOT / "data/e387_fit_check.csv")
     assert t.mean_abs_dCL_pct.between(2, 3).all() and t.mean_abs_dCD_pct.between(3, 5.1).all()
+
+
+def test_sudden_loss_finds_a_late_collapse():
+    from session_sudden_drop import sudden_loss
+    alpha = np.r_[UP, BACK]
+    gentle = sudden_loss(alpha, np.r_[CL, 0.1 * BACK])
+    level_then_falls = np.where(UP <= 10, 0.1 * UP, np.where(UP <= 11, 1.0, 0.5))
+    assert np.allclose(gentle, (0.05, 0.10)) and np.allclose(sudden_loss(alpha, np.r_[level_then_falls, 0.1 * BACK]), (0.5, 0.5))
+
+
+def test_attached_fraction_of_known_cases():
+    from session_stall_cause import attached
+    line = 0.1 * 12.0                                            # lift at 10 degrees with slope 0.1 and zero lift at -2
+    assert np.allclose(attached(10.0, line * np.array([1, 0.5625, 0.25, 0.1]), 0.1, -2.0), [1, 0.25, 0, 0])
+
+
+def test_suction_peak_of_a_rough_measured_shape():
+    from session_stall_cause import suction_peak
+    from xfoil_runner import find_xfoil
+    assert pd.read_csv(ROOT / "data/session_stall_cause_shapes.csv").peak.max() < 20
+    try:
+        xfoil = find_xfoil()
+    except FileNotFoundError:
+        pytest.skip("no xfoil binary")
+    c = pd.read_csv(ROOT / "data/soartech8_measured_coords.csv").query("dap_name == 'SD5060'")[["x", "y"]].values
+    assert suction_peak(xfoil, c) == pytest.approx(3.0, abs=0.2)
+
+
+def test_entry_7_attached_fraction():
+    s = pd.read_csv(ROOT / "data/session_stall_cause_runs.csv").query("stuck")
+    assert (len(s), round(s.f_up.median(), 2), round(s.f_back.median(), 2)) == (55, 0.68, 0.25)
+
+
+def test_entry_8_other_tunnels():
+    from session_other_tunnels import verdict
+    d = pd.read_csv(ROOT / "data/session_other_tunnels.csv")
+    a = verdict(d[d.nose.notna()], "test")
+    assert {g: (int(v.sum()), len(v)) for g, v in a.groupby("group", observed=False).loop} == {"sharp": (0, 2), "middle": (4, 4), "blunt": (12, 13)}
+
+
+@pytest.mark.parametrize("used, want", [("explored", [(3, 304), (8, 63), (44, 71)]), ("test", [(3, 109), (4, 22), (17, 23)])])
+def test_entry_9_headline(used, want):
+    from session_sudden_drop import LIMITS
+    t = pd.read_csv(ROOT / "data/session_sudden_drop_runs.csv").query("used == @used")
+    size = np.digitize(t["drop"], LIMITS)
+    assert [(int(t.stuck[size == k].sum()), int((size == k).sum())) for k in range(3)] == want
+
+
+def test_one_tunnel_picks_no_better_than_neuralfoil():
+    t = pd.read_csv(ROOT / "data/session_ranking_ceiling.csv").query("judge == 'both' and Re_gap == 1")
+    right = t.set_index(["predictor", "promised"]).right.round(1)
+    assert [right[p, s] for p in ("other tunnel", "NeuralFoil") for s in ("under 5%", "10-20%")] == [57.1, 86.6, 59.5, 91.8]
