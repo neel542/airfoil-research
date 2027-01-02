@@ -114,8 +114,9 @@ def main():
     cuts = {"all": d.index == d.index, **{t: d.tunnel == t for t in ("UIUC", "Princeton")}}
     cuts |= {f"CL {a} to {b}": (d.WT_CL >= a) & (d.WT_CL < b) for a, b in ((-9, 0), (0, .3), (.3, .6), (.6, .9), (.9, 1.2), (1.2, 9))}
     cuts |= {f"Re {a} to {b}": (d.Re >= a) & (d.Re < b) for a, b in ((0, 80000), (80000, 130000), (130000, 250000), (250000, 10**9))}
-    share = d.WT_CL / d.groupby("polar").WT_CL.transform("max")       # how close to the highest lift measured on that polar
-    cuts |= {"under 80% of top lift": share < 0.8, "top 20% of lift": share >= 0.8, "rotor's lift, 0.1 to 0.5": (d.WT_CL >= 0.1) & (d.WT_CL <= 0.5)}
+    top = d.WT_CL >= 0.8 * d.groupby("polar").WT_CL.transform("max")  # not a ratio: a few polars have only negative lift
+    cuts |= {"under 80% of top lift": ~top, "top 20% of lift": top, "UIUC, under 80%": ~top & (d.tunnel == "UIUC"), "UIUC, top 20%": top & (d.tunnel == "UIUC"),
+             "Princeton, under 80%": ~top & (d.tunnel == "Princeton"), "Princeton, top 20%": top & (d.tunnel == "Princeton"), "rotor's lift, 0.1 to 0.5": (d.WT_CL >= 0.1) & (d.WT_CL <= 0.5)}
     for name, m in cuts.items():
         for col in ("err_fixed_alpha", "err_matched_CL", "bias_fixed_alpha", "bias_matched_CL"):
             add("matched lift", name, col, int(m.sum()), interval(d[m], [col], "cluster"))

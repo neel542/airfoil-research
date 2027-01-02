@@ -46,7 +46,7 @@ def kulfan(name, xy):
     return kf, 100 * np.sqrt(np.nanmean(np.concatenate(dev) ** 2))
 
 
-def new_points():
+def new_points(kind="design"):
     coords = pd.read_csv(os.path.join(DATA, "uiuc_vol5_coords.csv"))
     rows = []
     for shape in NEW:
@@ -55,7 +55,7 @@ def new_points():
             continue
         header, blocks = parse_polar(path)
         comment = header.get("comment", "")
-        kf, misfit = kulfan(shape, coords[(coords["shape"] == shape) & (coords.kind == "design")][["x", "y"]].values)
+        kf, misfit = kulfan(shape, coords[(coords["shape"] == shape) & (coords.kind == kind)][["x", "y"]].values)
         print(f"  {shape:12s} shape misfit {misfit:.2f}% of chord | {len(blocks)} speeds | file says: {comment}")
         if classify(comment) == "tripped" or misfit >= 0.5:
             print("    left out")
@@ -121,6 +121,12 @@ def main():
     print(pd.Series(got).round(1).to_string())
     print(ranking(new, boots=1000).drop(columns="real_share").round(1).to_string(index=False))
     print(f"expected same-angle error at these speeds from Volumes 1 to 4: {expected:.1f}%")
+    e = 100 * (new.NF_CD / new.WT_CD - 1).abs()
+    print("\nAfterwards. Worst wings:", e.groupby(new.airfoil).mean().nlargest(3).round(0).to_dict(),
+          f"| confidence under 0.9: {e[new.NF_conf < 0.9].mean():.0f}%, 0.95 or more: {e[new.NF_conf >= 0.95].mean():.0f}%")
+    print("With the measured model shapes:")
+    built = numbers(new_points("measured"))
+    print(f"  error {built['error']:.1f}%, right at 10 to 20% {built['right_10_20']:.1f}%")
 
 
 if __name__ == "__main__":
