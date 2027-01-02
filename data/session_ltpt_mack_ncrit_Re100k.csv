@@ -1,0 +1,4 @@
+low_psi,high_psi,n_alpha,alpha_lo,alpha_hi,mean_log_ratio_tunnel,mean_log_ratio_neuralfoil_mack,xfoil_alpha_0_to_8_n,mean_log_ratio_tunnel_alpha_0_to_8,mean_log_ratio_xfoil_mack,mean_log_ratio_neuralfoil_mack_same_alphas
+5,15,56,-2.88,10.87,0.0162207,-0.109334,17,0.0345388,-0.145412,-0.131364
+10,15,56,-2.97,10.78,0.00700978,-0.0332558,17,0.0222328,-0.0407037,-0.0383072
+5,10,56,-2.88,10.87,0.0064435,-0.0762504,17,0.012306,-0.104708,-0.0930566

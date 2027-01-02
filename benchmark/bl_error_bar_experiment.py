@@ -9,8 +9,8 @@ boundary-layer inputs from NeuralFoil: xs, xs^2, xp, log10(Hs), logtheta_s, jump
   baselines   constant, confidence_only, confidence_Re, full           (as in fit_error_model.py)
   candidates  confidence_Re_BL, full_BL, BL_Re
 
-Splits are the bench's: UIUC->Princeton, Princeton->UIUC, and 10 folds over airfoils (same fold assignment
-as testbench.py, taken before the attached-flow filter). Primary score: mean Gamma deviance on held-out
+Splits are the bench's (tb.splits, airfoil-disjoint since 16 Nov 2026): UIUC->Princeton, Princeton->UIUC,
+and 10 folds over airfoils (tb.cv_folds, taken before the attached-flow filter). Primary score: mean Gamma deviance on held-out
 points; intervals resample whole airfoils (2,000 times) on the paired difference from confidence_Re.
 
 Inputs : data/xfoil_decomposition.csv, data/nf_bl_state.csv, and the shape tables drag_correction.py reads
@@ -46,10 +46,7 @@ def load():
     assert len(bl) == len(d)
     for c in bl.columns:
         d[c] = bl[c].to_numpy()
-    airfoils = np.array(sorted(d.airfoil.unique()))
-    rng = np.random.default_rng(tb.SEED)
-    fold_of = dict(zip(airfoils, rng.permutation(len(airfoils)) % tb.N_FOLDS))   # as tb.cv_predict, before filtering
-    d["fold"] = d.airfoil.map(fold_of)
+    d["fold"] = tb.cv_folds(d)   # as tb.cv_predict, before filtering
     d = d[(d.WT_CL.abs() > 0.1) & (d.WT_CD > 0)].reset_index(drop=True)
     d["y"] = np.maximum((d.NF_CD - d.WT_CD).abs() / d.WT_CD, fem.Y_FLOOR)
     need = ["NF_conf", "Re", "alpha", "camber", "thickness", "xs", "xp", "Hs", "logtheta_s", "jump_s", "jump_p", "y"]
@@ -88,15 +85,10 @@ def boot_diff(delta, airfoil):
     return delta.mean(), np.percentile(m, 2.5), np.percentile(m, 97.5)
 
 
-def split_sets(d):
-    yield "UIUC->Princeton", d[d.tunnel == "UIUC"], d[d.tunnel == "Princeton"]
-    yield "Princeton->UIUC", d[d.tunnel == "Princeton"], d[d.tunnel == "UIUC"]
-
-
 def predictions(d, spec):
     """Out-of-sample predicted size and dispersion, for each split. 10-fold: one phi per fold."""
     out = {}
-    for name, tr, te in split_sets(d):
+    for name, tr, te in tb.splits(d):
         mu, phi = fit_predict(tr, te, spec)
         out[name] = (te, mu, np.full(len(te), phi))
     mu = np.full(len(d), np.nan); ph = np.full(len(d), np.nan)

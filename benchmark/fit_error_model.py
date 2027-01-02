@@ -13,7 +13,8 @@ beyond the project's requirements.
 Every number reported is out of sample:
   * 10-fold cross-validation with whole airfoils held out (an airfoil measured
     in both tunnels is held out from both at once), and
-  * train on one tunnel, test on the other, both directions.
+  * train on one tunnel, test on the other, both directions, training only on
+    airfoils the test tunnel did not measure (testbench.splits).
 Baselines: a constant (the overall mean error) and the six-bin confidence
 table from the paper, both fitted on the same training folds.
 
@@ -31,11 +32,12 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+import testbench as tb
+
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
 DATA = os.path.join(OUT, "data")
 CONF_BINS = [0, 0.5, 0.7, 0.8, 0.9, 0.95, 1.0000001]
 Y_FLOOR = 1e-4
-rng = np.random.default_rng(0)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -108,6 +110,12 @@ def fit_gamma(X, y, n_iter=50, tol=1e-8):
     return beta, phi, dev
 
 
+def num(x):
+    """A float for the JSON, or None where it is undefined (the constant model has no Spearman)."""
+    x = float(x)
+    return x if np.isfinite(x) else None
+
+
 def predict(X, beta):
     return np.exp(np.clip(X @ beta, -12, 6))
 
@@ -148,11 +156,8 @@ def main():
           f"{(d.tunnel == 'UIUC').sum()} UIUC + {(d.tunnel == 'Princeton').sum()} Princeton")
     rows = []
 
-    # (a) 10-fold grouped CV by airfoil on the pooled data
-    airfoils = np.array(sorted(d.airfoil.unique()))
-    folds = rng.permutation(len(airfoils)) % 10
-    fold_of = dict(zip(airfoils, folds))
-    d["fold"] = d.airfoil.map(fold_of)
+    # (a) 10-fold grouped CV by airfoil on the pooled data (the bench's fold assignment)
+    d["fold"] = tb.cv_folds(d)
     for k in range(10):
         tr, te = d[d.fold != k], d[d.fold == k]
         for spec in SPECS:
@@ -161,9 +166,10 @@ def main():
         rows.append(dict(scheme="airfoil_10fold", fold=k, model="six_bin_table", n_test=len(te),
                          **metrics(te.y.to_numpy(), bin_table_predict(tr, te))))
 
-    # (b) cross-tunnel transfer
-    for a, b in [("UIUC", "Princeton"), ("Princeton", "UIUC")]:
-        tr, te = d[d.tunnel == a], d[d.tunnel == b]
+    # (b) cross-tunnel transfer, the bench's airfoil-disjoint splits: train drops every airfoil
+    #     the test tunnel also measured
+    for split, tr, te in tb.splits(d):
+        a, b = split.split("->")
         for spec in SPECS:
             m, _, _ = evaluate(tr, te, spec)
             rows.append(dict(scheme=f"train_{a}_test_{b}", fold=0, model=spec, n_test=len(te), **m))
@@ -181,7 +187,6 @@ def main():
     # (c) final fit on everything, for the JSON
     X, names = features(d, SPECS["full"])
     beta, phi, dev = fit_gamma(X, d.y.to_numpy())
-    pred = predict(X, beta)
     print("\nFull model, fitted on all data (multiplicative effect per unit of each feature):")
     for n, b in zip(names, beta):
         print(f"  {n:>12}: beta = {b:+.4f}   x{np.exp(b):.3f} per unit")
@@ -232,20 +237,20 @@ def main():
         n_points=int(len(d)), n_airfoils=int(d.airfoil.nunique()),
         cross_validation={
             "scheme": "10-fold with whole airfoils held out, pooled UIUC + Princeton",
-            "mae": {m: float(full_cv.loc[m, "mae"]) for m in full_cv.index},
-            "spearman": {m: float(full_cv.loc[m, "spearman"]) for m in full_cv.index},
+            "mae": {m: num(full_cv.loc[m, "mae"]) for m in full_cv.index},
+            "spearman": {m: num(full_cv.loc[m, "spearman"]) for m in full_cv.index},
             "coverage_80_full": float(full_cv.loc["full", "coverage_80"]),
             "coverage_95_full": float(full_cv.loc["full", "coverage_95"]),
         },
         cross_tunnel={
-            f"{s}:{m}": {"mae": float(xt.loc[(s, m), "mae"]), "spearman": float(xt.loc[(s, m), "spearman"])}
+            f"{s}:{m}": {"mae": num(xt.loc[(s, m), "mae"]), "spearman": num(xt.loc[(s, m), "spearman"])}
             for s, m in xt.index
         },
         worked_examples=ex.round(4).to_dict(orient="records"),
         source="fit_error_model.py",
     )
     with open(os.path.join(DATA, "error_model_fit.json"), "w") as f:
-        json.dump(fit_json, f, indent=2)
+        json.dump(fit_json, f, indent=2, allow_nan=False)
 
     em_path = os.path.join(DATA, "error_model.json")
     em = json.load(open(em_path))
@@ -256,7 +261,7 @@ def main():
         f"and {full_cv.loc['six_bin_table', 'mae']:.3f} for the six-bin confidence table; "
         f"80th-percentile band covers {100 * full_cv.loc['full', 'coverage_80']:.0f}% of held-out points.")
     with open(em_path, "w") as f:
-        json.dump(em, f, indent=2)
+        json.dump(em, f, indent=2, allow_nan=False)
     print("\nwrote data/error_model_fit.json, data/error_model_cv.csv, data/error_model_calibration.csv; "
           "updated data/error_model.json")
 

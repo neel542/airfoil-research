@@ -1,0 +1,5 @@
+candidate,split,n_ref,slope
+M_mack_slope_2.4,UIUC->Princeton,9.0,2.4
+M_mack_slope_2.4,Princeton->UIUC,9.5,2.4
+F_free_slope,UIUC->Princeton,8.5,0.8
+F_free_slope,Princeton->UIUC,9.0,0.8

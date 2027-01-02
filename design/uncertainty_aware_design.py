@@ -29,7 +29,6 @@ import os
 import numpy as np
 import pandas as pd
 import aerosandbox as asb
-import aerosandbox.numpy as anp
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
 os.makedirs(os.path.join(OUT, "figures"), exist_ok=True)
@@ -86,10 +85,12 @@ def solve_one(w_conf, seed):
 
 def best_over_seeds(w_conf, extra_seeds=()):
     best = None
-    for seed in list(SEEDS) + list(extra_seeds):
+    for k, seed in enumerate(list(SEEDS) + list(extra_seeds)):
         try:
             af, g, mc = solve_one(w_conf, seed)
-        except Exception:
+        except Exception as e:
+            name = seed if isinstance(seed, str) else f"warm start {k - len(SEEDS) + 1}"
+            print(f"    w_conf={w_conf} seed {name}: solve failed, {type(e).__name__}: {e}")
             continue
         score = g / S_LD + w_conf * mc
         if best is None or score > best[0]:
@@ -124,8 +125,10 @@ extra0 = []
 for p in ("airfoil_B_coords.csv", "multiobj_efficiency_coords.csv"):
     try:
         extra0.append(_from_coords(os.path.join(OUT, "data", p)))
-    except Exception:
-        pass
+    except Exception as e:
+        # without these warm starts the w_conf = 0 baseline once came out at
+        # worst-case L/D 32 instead of 38, so a missing one is worth a warning
+        print(f"  WARNING: warm start data/{p} not loaded, {type(e).__name__}: {e}")
 
 print("Uncertainty-aware design sweep (this runs several optimizations) ...")
 rows, geoms = [], {}

@@ -1,6 +1,8 @@
 # Small distributed wind-turbine blade tip section for off-grid power.
-# Priorities: squeeze peak efficiency at the design Re, thick for structure;
+# Priorities: worst-case L/D across the envelope, thick for structure;
 # stall/noise less critical than for an overflight vehicle. Precision-molded.
+# design_point sets only the noise term (weight 0.2 here) and the Re of the
+# XFoil check; it adds no efficiency term at that point.
 name: small_turbine
 model: large
 envelope:

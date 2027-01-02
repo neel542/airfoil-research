@@ -28,7 +28,6 @@ import os
 import numpy as np
 import pandas as pd
 import aerosandbox as asb
-import aerosandbox.numpy as anp   # casadi-aware numpy for use inside Opti
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
 os.makedirs(os.path.join(OUT, "figures"), exist_ok=True)
@@ -131,11 +130,14 @@ def solve_airfoil(lam, label, extra_seeds=()):
     """Multi-start wrapper: solve from every seed (NACA names + any warm-start
     airfoils passed in `extra_seeds`), keep the best objective."""
     best_af, best_obj = None, -np.inf
-    for seed in list(SEEDS) + list(extra_seeds):
+    for k, seed in enumerate(list(SEEDS) + list(extra_seeds)):
         try:
             af, obj = solve_one(lam, seed)
-        except Exception:
-            continue  # IPOPT failed from this seed; try the next
+        except Exception as e:
+            # IPOPT failed from this seed; say so and try the next
+            name = seed if isinstance(seed, str) else f"warm start {k - len(SEEDS) + 1}"
+            print(f"    [{label}] lam={lam:.2f} seed {name}: solve failed, {type(e).__name__}: {e}")
+            continue
         if obj > best_obj:
             best_af, best_obj = af, obj
     if best_af is None:

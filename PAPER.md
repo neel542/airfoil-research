@@ -23,42 +23,43 @@ This paper tests it against **9,130 wind-tunnel measurements on 94 airfoils
 in two separate tunnels**. One set comes from the UIUC low-speed archive (55
 airfoils, Re = 60,000 to 500,000). The other comes from an older Princeton
 data set, *Airfoils at Low Speeds* (54 airfoils, Re = 60,000 to 300,000). On
-top of that there are 2,629 points with a trip strip and 412 lift sweeps
+top of that there are 2,629 points with a trip strip and 413 lift sweeps
 that go past the stall. XFoil itself was run at all 9,130 conditions, which
 splits the error into XFoil's share and the network's share. Fifteen
 airfoils were tested in both tunnels, so the tunnels can be checked against
 each other. The measured error is then carried through a rotor, in hover and
 in forward flight, and round a weight-closure loop, so the benchmark says
-what the error costs a design and not just how big it is. Every number
-carries an error bar built by resampling whole airfoils, and a fitted model
+what the error costs a design and not just how big it is. Every headline
+number carries an error bar built by resampling whole airfoils, and a fitted model
 turns any prediction into an expected drag error.
 
 What came out. NeuralFoil's drag is off by 11 to 12 percent on average, 8
 percent in a typical case, and its lift by 0.07 to 0.09. Both tunnels agree.
 At Re = 60,000 the drag error grows to 17 to 22 percent. Almost none of that
-belongs to the network. XFoil misses the same points by 12 percent, and
+belongs to the network. Over all points XFoil misses by 12 percent, and
 NeuralFoil differs from XFoil by only 2.8 percent. The two errors track each
 other at r = 0.95. NeuralFoil even lands closer to the tunnel than XFoil
 does, on 55 percent of points. Match every Princeton polar to its nearest
 UIUC one and the two archives differ by 10.9 percent in drag. Read that as
 two archives disagreeing rather than as one tunnel's reproducibility limit:
-a matched pair is two different hand-built models. The confidence score
-warns about drag but not lift, and it tracks XFoil's error more strongly
-than the network's. Honest error bars run two to five times wider than naive
-ones, and every headline result survives them. One result doesn't. A link
+a matched pair is two separate tests, sometimes of two different hand-built
+models. The confidence score warns about drag but not lift, and it picks up
+XFoil's error as well as the network's. Honest error bars on errors and biases run two to five times
+wider than naive ones, and every headline result survives them. One result doesn't. A link
 between an airfoil's average confidence and its average error shows up in
 the UIUC data and vanishes in the Princeton data, and this paper shows why.
 A fitted model reads confidence, Reynolds number, angle and camber and
-predicts held-out drag error 14 percent better than a flat guess, in either
-tunnel. Running the model on the measured shape of each Princeton wing,
-instead of its drawing, removes about a sixth of the drag error. A correction learned in one tunnel and applied in the other trims the
-mean drag error from 11.7 to 10.5 percent, mostly below Re = 150,000. Six
+predicts held-out drag error 14 percent better than a flat guess with whole
+airfoils held out, and 12 to 15 percent better from one tunnel to the other. Running the model on the measured shape of each Princeton wing,
+instead of its drawing, removes about an eighth of the drag error. A smooth correction trims the mean drag error from 11.7 to 10.5 percent
+with whole airfoils held out, mostly below Re = 150,000, but learned in one
+tunnel it carries to the other in one direction only. Six
 further corrections and one change to the error model, each written down
 before it was run, did not add a reliable second gain. Carried
 into a hovering rotor whose blade sits entirely inside the benchmark's
-Reynolds range, the drag error arrives divided by three, because two thirds
-of hover power is induced. Close the design loop, letting battery mass feed
-back into take-off weight, and it doubles again: the amplification factor
+Reynolds range, the drag error arrives cut to about two fifths, because 63
+percent of hover power is induced. Close the design loop, letting battery mass feed
+back into take-off weight, and it more than doubles again: the amplification factor
 from section drag to take-off weight is 0.63 to 0.74, and the 90 percent
 interval of the measured error is worth three and a half kilograms on a 15.7
 kg aircraft. Hover is the mild case. In forward flight the profile share of
@@ -154,7 +155,7 @@ that was measured.
 ### 1.5 What this paper adds
 
 1. **A two-tunnel, 94-airfoil test of NeuralFoil below Re = 500,000.** 9,130
-   clean measurements, 2,629 with a trip strip, 412 lift sweeps through
+   clean measurements, 2,629 with a trip strip, 413 lift sweeps through
    stall. It gives a measured error for lift, drag, L/D and maximum lift at
    each Reynolds number. It shows the error is the same in two separate
    labs, and shows what the confidence score can and can't predict.
@@ -176,8 +177,9 @@ that was measured.
    calibration inside the design loop.
 7. **A test of whether the error can be corrected.** A correction learned in
    one tunnel and applied in the other, scored on a fixed bench, with every
-   attempt written down before it ran. One survives and is worth 1.2 points of
-   drag error. Six others and one change to the error model did not add a
+   attempt written down before it ran. None passed its written rule. The
+   simplest is still worth 1.2 points of drag error with whole airfoils held
+   out. Six others and one change to the error model did not add a
    reliable second gain, and the failures are reported.
 
 ---
@@ -188,8 +190,9 @@ that was measured.
 
 Every airfoil here is written as 17 numbers: 8 for the top surface, 8 for
 the bottom, and 1 for the leading edge. This is the Kulfan, or CST, basis
-(Kulfan, 2008), with the trailing edge fixed at 0.25 percent of the chord.
-It's smooth, it uses few numbers, it always gives a shape you could build,
+(Kulfan, 2008), plus the thickness of the trailing edge, which is fitted to
+each airfoil in the benchmark and fixed at 0.25 percent of the chord in the
+design work. It's smooth, it uses few numbers, it always gives a shape you could build,
 and it plays well with calculus. That last part is what a gradient-based
 optimizer needs.
 
@@ -244,9 +247,10 @@ of errors it never saw during optimization.
 **UIUC.** The measurements come from the UIUC Low-Speed Airfoil Tests
 archive (Selig et al., 1995, 1996; Lyon et al., 1998; Selig and McGranahan,
 2004), which publishes its tables as plain text. Every airfoil in those four
-volumes with coordinates in the AeroSandbox database is included, in its
+volumes with drag data, and with coordinates in the AeroSandbox database, is
+included, in its
 plain form, since the surrogate can't represent flaps or gurney flaps. That
-gives 57 airfoils, 91 files and 5,441 drag-run points at Re = 40,000 to
+gives 57 airfoils, 94 files and 5,441 drag-run points at Re = 40,000 to
 500,000, plus 21,000 lift-run points that sweep through stall and back.
 Clean runs and trip-strip runs live in separate files and are kept separate
 here. A parser turns it all into one table, so every number traces back to
@@ -259,7 +263,7 @@ BE50 at 0.9 to 1.3 percent, are reported but left out of the statistics.
 Their disagreement with experiment can't be separated from their shape
 error. The E387 comes out at 0.15 percent. Even that little matters: run
 XFoil on the true E387 and on its 17-number version and lift shifts by about
-3 percent, drag by 4 to 7 percent. That's roughly half the E387 lift error
+3 percent, drag by 3 to 5 percent. That's roughly half the E387 lift error
 and a third of the drag error in section 3.1. So the errors here are what a
 designer using this pipeline actually gets, and an upper bound on the
 network alone.
@@ -272,24 +276,30 @@ once with transition forced at the trip positions in the file header.
 (Selig, Donovan and Fraser, 1989). Those runs happened in Princeton's 3 by 4
 foot smoke tunnel between 1986 and 1989, and the same archive shares them as
 plain text.
-It holds 127 airfoil-and-setup blocks (7,762 drag points) and 135 lift files
-(15,565 points) on 54 airfoils at Re = 60,000 to 300,000. Clean and
-trip-strip blocks were kept. Flaps, gurney flaps, blowing, clay leading
-edges and mixed setups were dropped. This set has one thing UIUC doesn't:
+It holds 127 airfoil-and-setup blocks with 7,762 drag points, on 54 airfoils
+and a flat plate at Re = 57,000 to 314,000. It also holds 135 lift files
+with 15,565 points, on 36 of those airfoils and the flat plate, at Re =
+19,000 to 302,000; 1,480 of those lift points sit below Re = 55,000. Clean
+and trip-strip blocks were kept: 6,481 drag points, 4,737 clean and 1,744
+tripped. The flat plate's 35 have no coordinates, which leaves 6,446 to run.
+Flaps and gurney flaps (563 points) were dropped, and so were blowing, clay
+leading edges, high turbulence and mixed setups (718 points). This set has one thing UIUC doesn't:
 somebody measured the actual wind-tunnel models with a profiler and
 published those coordinates next to the design ones. So NeuralFoil was run
-twice on every model, on the drawing and on the real thing. All 68 models
+twice, on the drawing and on the real thing, for the 56 of the 68 models
+that have both. All 68 models
 fit the 17-number description to better than 0.07 percent of chord. The
-tunnel's turbulence level isn't recorded anywhere, so n_crit was swept from
-5 to 11 on this data; 9 came out best.
+tunnel's own report prints its turbulence at four speeds (section 3.3), but that
+doesn't settle on one n_crit, so n_crit was swept from 5 to 11 on this data; 9
+came out best.
 
 **What the sample really is.** That headline of 94 airfoils is a union: 55
 UIUC plus 54 Princeton minus the 15 that appear in both. The 68 Princeton
 models include several sections built twice by different builders, among
 them the E387, E374, E205, E214, S2091, S3021, S4061, HQ 2/9 and FX 63-137,
 plus three repeat runs of the same model. The 9,130 clean points sit inside
-667 polars, 356 from UIUC and 311 from Princeton, and every point in one
-polar is a single angle sweep on a single model at a single speed. Those
+667 polars, 356 from UIUC and 311 from Princeton, and every polar is an
+angle sweep of one airfoil at one speed. Those
 points are not 9,130 independent facts. The independent unit is the airfoil,
 and section 3.4 treats it that way.
 
@@ -316,8 +326,9 @@ XFoil, are then made on the points that did converge.
 a bootstrap that resamples airfoils, not points. Each airfoil comes with all
 of its points attached, 2,000 times over. The naive point bootstrap runs
 alongside so the two can be compared. In the pooled version, an airfoil
-tested in both tunnels counts as two clusters, because those really are two
-different physical models in two different labs.
+tested in both tunnels counts as one cluster, because those two tests are
+not independent. Ten of the fifteen shared airfoils are most likely the same
+physical models, stored after Princeton and tested again at Illinois.
 
 **Where a correlation lives.** The link between confidence and drag error
 gets split three ways. First, the correlation between airfoil averages.
@@ -341,14 +352,19 @@ nothing. With 94 airfoils it's easy to fool yourself even when you don't mean
 to. So the corrections in section 3.10 run on a fixed bench. It holds the
 9,130 matched points of section 2.7 and three splits that never change: learn
 on the UIUC tunnel and score Princeton, learn on Princeton and score UIUC, and
-10-fold cross-validation with whole airfoils held out. An airfoil measured in
-both tunnels stays in one fold. The score is the paper's own, the absolute
+10-fold cross-validation with whole airfoils held out. No airfoil is ever in
+the training and test parts at once. In the 10-fold test an airfoil measured in
+both tunnels stays in one fold. In the cross-tunnel tests the 15 airfoils
+measured in both tunnels are left out of training. Until an audit on 16
+November 2026 they were not, so the training tunnel held airfoils it was then
+scored on; every cross-tunnel number below is from the corrected split. The score is the paper's own, the absolute
 difference between predicted and measured drag divided by the measured drag.
 The intervals resample whole airfoils 2,000 times, as in section 2.8, and so
 does the improvement over NeuralFoil. An idea counts as better only if the
-whole interval on that improvement sits below zero. A third tunnel stays
-locked away from all fitting: NASA Langley's LTPT table for the E387, 234
-clean points on one airfoil, scored once.
+whole interval on that improvement sits below zero. A third tunnel was
+scored once: NASA Langley's LTPT table for the E387, 234 clean points. It is
+the same airfoil in a third tunnel, not an unseen airfoil, because the E387 is
+in the training data (421 of the 9,130 points).
 
 Every attempt was written into a plan file before it ran. Each entry names the
 data it may touch, gives a number for the prediction, and says what result
@@ -399,7 +415,7 @@ benchmark set, 4,428 clean measurements, the picture widens:
 | Re | Points | Lift error (ΔCL) | Drag error, mean (%) | Drag error, median (%) | Drag bias (%) | Confidence |
 |---:|---:|---:|---:|---:|---:|---:|
 | 60,000 | 565 | 0.084 | 22 | 15 | +13 | 0.92 |
-| 100,000 | 1,105 | 0.085 | 14 | 10 | +2 | 0.91 |
+| 100,000 | 1,105 | 0.085 | 14 | 10 | +2 | 0.90 |
 | 200,000 | 1,183 | 0.071 | 10 | 7 | 0 | 0.91 |
 | 300,000 to 400,000 | 1,187 | 0.061 | 10 | 7 | −4 | 0.91 |
 | 400,000 to 500,000 | 388 | 0.049 | 9 | 7 | −7 | 0.95 |
@@ -414,39 +430,45 @@ The three coefficients behave differently.
    about 7 percent low at the fast end, near zero overall. The bigger
    `xxlarge` network is no better than `large`.
 2. **The lift error hides in the very cambered shapes.** That average of
-   0.072 splits in two. It's 0.066 for the 45 airfoils under 5 percent
-   camber and 0.113 for the ten above it, including the S1223, S1210, FX
+   0.072 splits in two. Averaged airfoil by airfoil, it's 0.066 for the 45
+under 5 percent camber and 0.113 for the ten above it, including the S1223, S1210, FX
    63-137 and NACA 6409. Those are the high-lift shapes sitting near the
    edge of what XFoil handles well.
 3. **L/D is worse than either piece, because it divides one by the other.**
    Across the 3,151 clean points with CL above 0.2, NeuralFoil's L/D is off
    by 15 percent in a typical case and 21 percent on average. And the error
    leans one way. NeuralFoil reads 15 percent high on average, worst at
-   Re = 100,000 where it reads 20 percent high. Every L/D chart in this
-   paper is drawn with that band on it, and every L/D number quoted anywhere
-   here should be read as optimistic.
+   Re = 100,000 where it reads 20 percent high. Every L/D number quoted
+anywhere here should be read as optimistic.
 
-**Trip strips.** Fifteen of the benchmark airfoils were also run with a
-zigzag trip near the leading edge on both surfaces. A trip forces the
-boundary layer turbulent early, the way dirt or insects would on a real
-blade. Against those 885 tripped measurements, NeuralFoil run normally reads
-15 percent low on drag, which is exactly what it should do, since nothing
-told it a trip was there. Run it again with transition forced at the trip
-positions and the bias drops to 6 percent while the lift error falls by a
-quarter. On the three airfoils from the 2004 report, where the trip is
+**Trip strips.** Thirteen of the benchmark airfoils were also run with a
+trip near the leading edge on both surfaces, at 2 percent of chord on top
+and 5 percent underneath (one short file uses tape at 5 percent on both). A
+trip forces the boundary layer turbulent early, the way dirt or insects
+would on a real blade. Against those 643 tripped measurements, NeuralFoil
+run normally reads 23 percent low on drag, which is exactly what it should
+do, since nothing told it a trip was there. Run it again with transition
+forced at the trip positions and the bias drops to 6 percent while the lift
+error falls by a third. On the three airfoils from the 2004 report, where the trip is
 documented most carefully, it falls from 19 percent to 2 percent and the
-lift error halves. So NeuralFoil's transition inputs do what they say, which
-had not been checked against experiment either.
+lift error nearly halves. So NeuralFoil's transition inputs do what they say, which
+had not been checked against experiment either. Two more airfoils, the
+S7075 and SD8020, were run with a single strip on the upper surface at 25 to
+68 percent of chord, 242 points in all. There NeuralFoil run normally reads
+6 percent high on drag. Forcing transition at the strip moves that to 6
+percent low and does not lower the error, which goes from 13 to 15 percent.
 
-**Through the stall.** The archive's lift runs sweep out to 15 to 24
+**Through the stall.** The archive's lift runs sweep out to 13 to 24
 degrees, past maximum lift, stepping up and then back down again. That
 gives 298 clean runs on the 55 benchmark airfoils, at Re = 30,000 to
 500,000. Against them, NeuralFoil reads maximum lift 0.06 high on average,
-about 6 percent. It puts the stall about 1 degree early, and within 1.5
+about 5 percent. It puts the stall about 1 degree early, and within 1.5
 degrees in a typical run. Past the stall its lift error nearly doubles,
 from 0.08 to 0.15, while its confidence falls from 0.89 to 0.52. So the
-warning light works there too. Pitching moment is rougher, off by 0.018
-against typical values near 0.08. The worst offenders are the S1223,
+warning light works there too. Pitching moment is rougher, off by 0.013
+against typical values near 0.06, on the 145 runs that carry a measured
+moment. The 1995 and 1996 volumes list one constant moment for each run, so
+their 152 runs are left out of that number. The worst offenders are the S1223,
 USNPS4, SD7080 and PT40, each read 0.15 to 0.17 high on maximum lift. One
 thing no steady model can reproduce is stall hysteresis, the gap between the
 lift going up and the lift coming back down. It's small in a typical run at
@@ -460,7 +482,7 @@ attached-flow benchmark points into bins by confidence:
 |---|---:|---:|---:|---:|
 | below 0.5 | 222 | 0.069 | 32 | 27 |
 | 0.5 to 0.7 | 102 | 0.085 | 31 | 27 |
-| 0.7 to 0.8 | 62 | 0.096 | 26 | 20 |
+| 0.7 to 0.8 | 62 | 0.096 | 26 | 19 |
 | 0.8 to 0.9 | 157 | 0.074 | 21 | 17 |
 | 0.9 to 0.95 | 387 | 0.082 | 15 | 11 |
 | above 0.95 | 3,065 | 0.071 | 9 | 7 |
@@ -481,9 +503,10 @@ score is really detecting. Section 3.9 uses the score inside the optimizer.
 Testing against one lab can't separate the model's error from that lab's
 error. So everything in section 3.1 was run again on the Princeton data: 54
 airfoils, 68 wind-tunnel models, 4,702 clean measurements at Re = 60,000 to
-300,000. Different decade, different tunnel, different instruments,
-different people building the models. Here's what came back, with NeuralFoil
-run on each model's measured shape:
+300,000. A different tunnel and mostly an earlier decade, though not a
+fully separate group: some of the same people, equipment and models went on to
+Illinois. Here's what came back, with NeuralFoil run on each model's
+measured shape, or its drawing for the six models never measured:
 
 | Re | Points | Lift error (ΔCL) | Drag error, mean (%) | Drag error, median (%) | Drag bias (%) | Confidence |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -492,9 +515,9 @@ run on each model's measured shape:
 | 150,000 | 810 | 0.082 | 10 | 7 | +1 | 0.95 |
 | 200,000 | 1,157 | 0.081 | 9 | 6 | −2 | 0.95 |
 | 300,000 | 958 | 0.077 | 9 | 7 | −4 | 0.96 |
-| **All** | **4,702** | **0.086** | **11** | **8** | **+1** | **0.96** |
+| **All** | **4,702** | **0.086** | **11** | **7** | **+1** | **0.95** |
 
-**The UIUC numbers hold up.** Drag is off by 11 percent on average and 8
+**The UIUC numbers hold up.** Drag is off by 11 percent on average and 7
 percent in a typical case, against 12 and 8 at UIUC. It degrades toward
 Re = 60,000 the same way, and the bias flips sign the same way. That flip
 runs from 12 percent high at Re = 60,000 to 4 percent low at 300,000, next
@@ -503,7 +526,7 @@ typical error of 15 percent and an average error of 21 percent, which is the
 same three numbers as the UIUC set. Lift is a bit worse, 0.086 against
 0.072, and leans the same way, about 0.04 to 0.05 high in both tunnels.
 `xxlarge` is again no better. Dropping n_crit to 7 kills the over-prediction
-at Re = 60,000 but adds a 5 percent under-prediction everywhere else, and 11
+at Re = 60,000 but adds a 6 percent under-prediction everywhere else, and 11
 doubles the error.
 
 **The two archives disagree by about as much as NeuralFoil disagrees with
@@ -526,7 +549,7 @@ bootstrap interval of 9.1 to 12.9 percent and UIUC reading 4.8 percent higher.
 NeuralFoil differs from each of them by 9.7 to 10.5 percent on those same
 points. On 52 percent of them it lands closer to the
 Princeton value than the UIUC measurement does. And from Re = 200,000 up,
-all three numbers collapse to 6 to 8 percent. That is the level at which these
+all three numbers collapse to 6 to 9 percent. That is the level at which these
 two archives stop agreeing, but it is a different quantity from the
 repeatability of either tunnel. The physical models, recorded geometries,
 dates and data-reduction pipelines also differ. Jewel Barlow, who directs the
@@ -535,8 +558,8 @@ of 1 percent for a model rigid enough that its surface varies by a small
 fraction of a millimetre, and said the differences between facilities are much
 larger, because of the number of details that cannot be duplicated from one to
 the next. The Princeton repeat runs below agree to 1.5 and 2.0 percent at
-Re = 300,000, so the 7 percent at that speed is a statement about two archives
-and not about one tunnel. A model that beat 7 percent could still be
+Re = 300,000, so the 6 percent at that speed is a statement about two
+archives and not about one tunnel. A model that beat 6 percent could still be
 demonstrated against either archive on its own. What could not be settled is
 which of the two it should be scored against.
 Lift is a different story. The two archives agree with each other at 0.044,
@@ -551,7 +574,7 @@ numbers stacked on top of each other: 3.7 percent is what one experiment does
 to itself, 10.9 percent is what these two archives do to each other, and 11.7 percent
 is what NeuralFoil does against them. The model error is three times the
 repeatability, so it is not hiding inside the measurement noise. It is also
-no larger than the disagreement between the two archives. That is useful
+about the same size as the disagreement between the two archives. That is useful
 external context, not a pure tunnel-reproducibility ceiling. The floor is not flat
 either: the repeat runs agree to 1.5 and 2.0 percent at Re = 300,000 and to
 4.7 and 8.3 percent at Re = 100,000, the same Reynolds trend the model errors
@@ -598,24 +621,25 @@ in section 3.1. NeuralFoil run normally shows no drag bias here, because a
 strip that far back sits near where the flow would have gone turbulent
 anyway. Forcing transition at the strip still helps, dropping drag error
 from 13.5 to 11.8 percent and lift error from 0.084 to 0.071. For the strips
-closest to the leading edge, at 30 percent of chord or less, drag error
-falls from 15 to 13 percent.
+closest to the leading edge, at 10 to 31 percent of chord, drag error
+falls from 16 to 13 percent.
 
-**Through the stall again.** Against the 114 clean lift sweeps at Re =
-55,000 and up that passed the stall, on 35 airfoils, NeuralFoil reads
+**Through the stall again.** Against the 115 clean lift sweeps at Re =
+55,000 and up that passed the stall, on 36 airfoils, NeuralFoil reads
 maximum lift 0.11 high on average. That's worse than the 0.06 of the UIUC
-set. It places the stall within 1.4 degrees in a typical run. Down at the
-very slowest speeds, 20,000 to 50,000 on the MB253515, it finds no stall at
-all before 20 degrees while the measurement stalls at 12 to 15.
+set. It places the stall within 1.3 degrees in a typical run. Down at the
+very slowest speeds, 19,000 to 40,000 on the MB253515, it finds no stall at
+all before 20 degrees while the measurement stalls at 13 to 17.
 
 **The confidence score again.** At the extremes it repeats: drag error is 30
 percent below a confidence of 0.5 and 10 percent above 0.95, and lift error
 stays flat at r = −0.03. Two things don't repeat. The correlation with drag
 error is weaker, r = −0.26 against −0.43, and the middle bins sit flat at 22
-to 25 percent instead of stepping down. And at the airfoil level, the rank
-correlation between an airfoil's average confidence and its average drag
-error is −0.08 and not significant, against −0.65 in the UIUC set. Section
-3.4 explains why.
+to 25 percent instead of stepping down. And model by model, over all clean points
+of the 68 Princeton models, the rank correlation between average confidence
+and average drag error is −0.08 and not significant. Grouped into the 54
+airfoils on attached-flow points, as section 3.4 does, it is −0.10, against
+−0.65 in the UIUC set. Section 3.4 explains why.
 
 ### 3.3 So whose error is it, XFoil's or the network's?
 
@@ -646,7 +670,8 @@ other, because only they are computed on the same points.
 
 **It's XFoil's.** The network differs from the solver it copies by 2.8
 percent in drag on average, 1.7 percent in a typical case, and by 0.011 in
-lift. That's about a quarter of its disagreement with the tunnels. The two
+lift. That's about a quarter of its drag disagreement with the tunnels, and
+a seventh of the lift one. The two
 signed errors track each other at r = 0.95; the centered simple regression of
 NeuralFoil error on XFoil error has R² = 0.895. In every speed band of both
 tunnels the network's own share stays under 4 percent, including at Re =
@@ -657,8 +682,8 @@ own lift error against the tunnels is 0.082, next to NeuralFoil's 0.079.
 
 **The Reynolds trend is the finding, not the table.** Both tools get steadily
 better as the air speeds up, by a factor of 2.4 across the UIUC set and 1.9
-across the Princeton set, while the part the network adds stays flat and small
-at every speed. That trend is not an abstraction: it is a position along a
+across the Princeton set, while the part the network adds stays under 4
+percent at every speed. That trend is not an abstraction: it is a position along a
 blade. The rotor of section 3.5 spans 118,000 at its root cut to 475,000 at
 its tip, which is most of this axis, so the inboard third of that blade is the
 least trustworthy part of it and the outboard two thirds are the best. Section
@@ -689,11 +714,13 @@ attached-flow points by confidence and show all three errors at once:
 | 0.9 to 0.95 | 631 | 15 | 17 | 5 | 0.017 |
 | above 0.95 | 6,742 | 9 | 10 | 2 | 0.009 |
 
-The score was trained to report how unsure the network is about XFoil, and
-it does that job: the copying error climbs from 2 to 10 percent as
-confidence drops. But look closer. It tracks XFoil's error against the
-tunnel more tightly, at r = −0.40, than it tracks the network's error
-against XFoil at r = −0.33, or against the tunnel at r = −0.33. Low
+The score was trained to predict whether XFoil would converge, and it follows
+the copying error too: that error climbs from 2 to 10 percent as
+confidence drops. But look closer. XFoil's own error against the tunnel
+climbs too, from 10 to 41 percent. Which of the two the score follows more
+closely depends on the measure. The ordinary correlations, −0.40 for XFoil's
+error and −0.33 for the copying error, cannot be told apart, and by rank the
+score follows the copying error more closely (−0.41 against −0.21). Low
 confidence marks the conditions where XFoil's answer is shaky or missing
 altogether, meaning separation bubbles and post-stall flow. Those are the
 same conditions where XFoil's physics is wrong. So the score warns about the
@@ -718,7 +745,8 @@ It does not grow with it. It shrinks.
 Laminar run length and drag error are both governed by Reynolds number, and
 run length is close to a restatement of angle of attack, so the test holds
 log(Re) and |alpha| fixed and clusters the bootstrap on the airfoil. Against
-the suction-side laminar run the partial rank correlation is −0.17 pooled and
+the suction-side laminar run the partial rank correlation of XFoil's own
+drag error is −0.17 pooled (−0.15 for NeuralFoil's) and
 negative in every Reynolds band but the highest:
 
 | Re band | Points | Partial rho | 95% interval |
@@ -732,42 +760,49 @@ negative in every Reynolds band but the highest:
 
 A longer laminar run goes with a smaller drag error, and the effect is
 largest at exactly the Reynolds numbers where the bubble argument said the
-error should be largest. Quartiles say the same without a correlation: in the
-40,000 to 80,000 band the mean drag error runs 32.0, 18.3, 12.9 and 13.9
+error should be largest. Quartiles say the same without a correlation: in
+the 40,000 to 80,000 band XFoil's mean drag error runs 32.0, 18.3, 12.9 and 13.9
 percent from the shortest-run quartile to the longest. Absolute error in drag
 counts falls the same way, 0.0106 to 0.0026, so it is not an artefact of
 dividing by a small drag.
 
 **One warning about the variable, because it nearly fooled this paper.** The
 bubble sits on the suction side, and below zero lift the suction side is the
-lower surface. Run the identical test against the *upper* surface regardless
-of the sign of lift, and a positive correlation appears at negative
-incidence, +0.19 in the 40,000 to 130,000 band, which is precisely the result
-the hypothesis predicts. Choose the surface by the sign of lift instead and
-the same points give −0.22. The disagreement is confined to the alpha window
-from −3 to 0 degrees, where 336 of 599 points sit below zero lift; from 0
-degrees upward the two definitions agree to three decimal places. The
+lower surface. Take the plain rank correlation between −3 and 0 degrees
+against the *upper* surface, regardless of the sign of lift, and it comes
+out positive, +0.19 in the 40,000 to 130,000 band, which is precisely the
+result the hypothesis predicts. Choose the surface by the sign of lift instead and
+the same points give −0.22. The two definitions disagree only where lift can
+be negative: 336 of those 599 points sit below zero lift, and from 0 degrees
+upward the definitions agree to within 0.003. The
 positive version of this finding is a property of the variable, not of the
 flow.
 
 So the bubble reading of the n_crit result is not supported here, and the
 evidence points the other way.
 
-Nor is the other reading. Khobragade, asked directly how much the turbulence
+The other reading holds in one tunnel and not in the other. Khobragade, asked directly how much the turbulence
 intensity of a low-speed tunnel moves between 10 and 30 m/s, answered that it
 stays approximately the same, with a minor decrease that can be neglected over
 that range. Put a number on what the n_crit trend would need instead. Mack's
 correlation, n_crit = −8.43 − 2.4 ln(Tu), puts n_crit = 9 at a turbulence
 intensity of 0.070 percent and n_crit = 7 at 0.161 percent. Going from one to
 the other as the tunnel slows asks the intensity to rise by a factor of 2.3.
-A negligible drift cannot deliver a doubling, so the best-fit n_crit is not
-tracking the turbulence of the tunnel.
+Both tunnels have published their turbulence. At UIUC it behaves as he says: it
+hardly changes with speed (Selig, Deters and Williamson, 2011, figure 5, read by
+eye), which is worth at most about 0.7 in n_crit against the 3.8 needed from
+Re = 100,000 up, or 5.4 from 60,000. At Princeton it
+does not. *Airfoils at Low Speeds*, page 6, gives 0.56 percent at Re = 60,000
+falling to 0.17 percent at 300,000, worth 2.9 in n_crit against the 3.4 needed.
+Setting n_crit from those values does not lower the drag error, it raises it from
+11.1 to about 13 percent at best.
 
-That leaves both candidate explanations dead and the observation standing. At
+So turbulence can explain the trend at Princeton and cannot explain it at UIUC. At
 Re = 60,000 on the Princeton set, n_crit = 9 over-predicts drag by 11.6
 percent and n_crit = 7 brings the bias to −1.8; by Re = 300,000 the ordering
-has gone. Whatever n_crit is absorbing down there, it is neither the length of
-the laminar run nor the freestream turbulence, and this paper cannot name it.
+has gone. Whatever n_crit is absorbing down there, it is not the length of the
+laminar run, and freestream turbulence can be the cause in one tunnel at most. This
+paper cannot name one cause for both.
 What it can say is that a single n_crit calibrated at one Reynolds number
 should not be trusted at another, and that the fitted value is a free
 parameter soaking up a drag error rather than a measurement of the flow.
@@ -814,25 +849,26 @@ held-out points. That is what makes it usable as a design margin rather than
 as a scoreboard.
 
 **Honest error bars.** Resample airfoils instead of points and the 95
-percent intervals get two to five times wider. Every headline result still
+percent intervals on the errors and biases get two to five times wider. Every headline result still
 survives:
 
 | Statistic | UIUC | Princeton | Both tunnels |
 |---|---|---|---|
 | Mean drag error (%) | 12.3 [11.3, 13.4] | 11.1 [10.3, 12.0] | 11.7 [11.1, 12.3] |
-| Median drag error (%) | 8.1 [7.4, 8.8] | 7.5 [6.8, 8.2] | 7.8 [7.3, 8.3] |
+| Median drag error (%) | 8.1 [7.4, 8.8] | 7.5 [6.7, 8.2] | 7.8 [7.3, 8.2] |
 | Drag bias (%) | +0.4 [−1.4, +2.1] | +1.3 [0.1, +2.6] | +0.9 [−0.3, +2.0] |
-| Mean lift error (ΔCL) | 0.072 [0.064, 0.081] | 0.086 [0.080, 0.092] | 0.079 [0.073, 0.085] |
+| Mean lift error (ΔCL) | 0.072 [0.064, 0.081] | 0.086 [0.080, 0.093] | 0.079 [0.073, 0.085] |
 | L/D bias (%) | +15.1 [12.4, 18.0] | +15.0 [12.1, 18.1] | +15.1 [13.0, 17.4] |
-| r(confidence, drag error) | −0.43 [−0.50, −0.35] | −0.27 [−0.33, −0.20] | −0.37 [−0.43, −0.31] |
+| r(confidence, drag error) | −0.43 [−0.50, −0.35] | −0.26 [−0.33, −0.20] | −0.37 [−0.43, −0.31] |
 | r(confidence, lift error) | 0.00 [−0.07, 0.07] | −0.03 [−0.07, 0.02] | 0.01 [−0.04, 0.05] |
 | Airfoil-level rank correlation | −0.65 [−0.80, −0.46] | −0.10 [−0.34, 0.14] | −0.41 [−0.59, −0.22] |
-| Drag error, confidence below 0.5 (%) | 32 [26, 41] | 30 [24, 39] | 32 [27, 38] |
-| Drag error, confidence above 0.95 (%) | 9.1 [8.3, 10.0] | 9.6 [8.9, 10.4] | 9.4 [8.9, 9.9] |
+| Drag error, confidence below 0.5 (%) | 32 [26, 41] | 30 [24, 38] | 32 [27, 38] |
+| Drag error, confidence above 0.95 (%) | 9.1 [8.3, 10.0] | 9.6 [8.9, 10.4] | 9.4 [8.9, 9.8] |
 
 Brackets are the airfoil-resampled 95 percent intervals. Read them and a few
-things become clear. The overall drag bias can't be told apart from zero in
-either tunnel. The L/D over-prediction can. The drag correlation with
+things become clear. The overall drag bias can't be told apart from zero at
+UIUC, and in Princeton it's only just above zero. The L/D over-prediction is clear
+in both. The drag correlation with
 confidence is firmly negative in both tunnels, and the lift correlation
 includes zero in both. Only one statistic really fails to repeat, and that's
 the airfoil-level rank correlation, whose Princeton interval straddles zero.
@@ -842,7 +878,7 @@ by level and the answer shows up:
 
 | Level | UIUC | Princeton |
 |---|---:|---:|
-| All points | −0.43 | −0.27 |
+| All points | −0.43 | −0.26 |
 | Between airfoils (airfoil averages) | −0.69 | −0.07 |
 | Within airfoils | −0.40 | −0.28 |
 | Between polars (polar averages) | −0.37 | −0.07 |
@@ -852,7 +888,7 @@ by level and the answer shows up:
 In the UIUC set the confidence score moves both from airfoil to airfoil and
 along each polar, and both movements predict drag error. In the Princeton
 set, 93 percent of the score's spread sits inside airfoils rather than
-between them, because nearly every Princeton model sits above 0.95. There's
+between them, because most Princeton models average above 0.95. There's
 simply nothing left between airfoils to correlate. What remains lives
 entirely along the angle sweep, where confidence sags toward the stall while
 drag error climbs. So the point-level result is real in both sets. The
@@ -873,14 +909,15 @@ the six-bin confidence table gets 0.079, so the fit beats the constant by 14
 percent and the table by 7. Its rank correlation with what actually happened
 is 0.39. Its 80th and 95th percentile bands cover 80 and 95 percent of
 held-out points, which is what they're supposed to do. Train it on UIUC
-alone and test on Princeton and it scores 0.071 against 0.085 for a
-constant; go the other way and it's 0.077 against 0.089. Its held-out
+alone and test on Princeton and it scores 0.071 against 0.083 for a
+constant; go the other way and it's 0.078 against 0.088. In both, the
+training tunnel leaves out the 15 airfoils the test tunnel also measured. Its held-out
 calibration tracks the diagonal from a predicted 6 percent, where the truth
 was 7, up to a predicted 29 percent, where the truth was 29.
 
 Here's what that means in practice. Take an ordinary 3 percent camber
 section at 4 degrees. The model expects 7 percent drag error at confidence
-0.98 and Re = 200,000, with an 80th percentile of 11 percent. Slow it to
+0.98 and Re = 200,000, with an 80th percentile of 10 percent. Slow it to
 Re = 60,000 and that becomes 10 percent. Drop confidence to 0.90 at Re =
 100,000 and it's 13 percent. Drop it to 0.16 at Re = 200,000, which is
 exactly where the unconstrained optimizer of section 3.9 wants to go, and
@@ -902,7 +939,8 @@ does not apply to them. That constraint is harder to satisfy than it sounds,
 because Reynolds number at a blade station is chord times speed while blade
 loading is thrust divided by chord. Push one up and the other falls. A rotor
 whose blade genuinely lives near Re = 400,000 with a sensibly loaded blade
-belongs on an aircraft of twenty kilograms, not on a hobby quadcopter. The
+belongs on an aircraft of fifteen kilograms or more, not on a hobby
+quadcopter. The
 sizing sweep in `data/rotor_sizing_sweep.csv` covers 48 rotors across four
 radii, four tip speeds and three chords at a fixed disk loading. Twenty-eight
 of them keep every blade station inside the benchmark's range, and only two of
@@ -980,7 +1018,8 @@ to three inflows. The old root-finder chose between them by accident, according
 to where its bracket happened to end. The solver now scans the bracket and
 takes the lowest-inflow balance, the one the flow reaches first as the
 propeller spins up from rest, which is the convention of Ning's CCBlade (Ning,
-2014). That choice was made on 45 elements across 27 of the 261 points, all on
+2014). That choice was made on 45 elements across 27 of the 261 points (the
+242, plus 19 reruns on drawn blades), all on
 9 inch propellers of 6.75 inch pitch and steeper. It moves no point by more than 2.2 percent in
 thrust, and the design rotor above not at all, to within a microwatt.
 
@@ -1010,8 +1049,8 @@ mean absolute error is not:
 | DA4022 9x6.75 | 4 | +12 percent | +17 percent |
 
 Mean signed error, predicted over measured, inside the window. Geometry is
-not what drives this: rerunning the DA4002 on its drawing instead of the
-built article moves thrust by 3 percent.
+not what drives this: rerunning the DA4002 9x6.75 on its drawing instead of
+the built article moves thrust by 4 percent.
 
 The blade-count series is the cleanest test, because the section and the
 pitch are identical across it and only the number of blades changes, so the
@@ -1039,11 +1078,13 @@ Two limits carry into everything that follows. These propellers reach Re
 Nothing in the database reaches it, so this validates the solver below its
 operating point, in the harder regime, not at it. And below Re 40,000 the
 comparison stops being about the solver: every propeller under-predicts
-thrust by 14 to 37 percent there, the measured thrust barely moves with RPM,
-and NeuralFoil's SDA1075 polar stalls at CL 0.78 near 6 degrees at Re 40,000
+thrust by 14 to 37 percent there, the measured thrust coefficient changes by
+40 percent at most between its lowest and highest RPM values, and NeuralFoil's SDA1075 polar stalls at CL
+0.80 near 7 degrees at Re 40,000
 then recovers to 1.26 at 12 degrees by 60,000. That early stall sits below the
 60,000 floor of the benchmark, so this paper has no measurement to say
-whether it is right. The 5 inch propellers never leave that regime; they are
+whether it is right. The 5 inch propellers stay in that regime, apart from
+one point at Re 41,000; they are
 in the figure and out of the numbers.
 
 One more thing to say plainly. At the top of their sweeps six of these seven
@@ -1059,9 +1100,9 @@ intercept goes negative, because the pitch swings the 75 percent station from
 4 to 16 degrees and neither κ nor Cd0 holds still. Govindarajan suggested two
 simpler routes, and `rotor/profile_power_check.py` tries both on the seven 9 inch
 propellers inside the window. The first is to take the lowest-thrust point
-and treat all of its power as profile. The lowest thrust in the database is
-the DA4002 9x2.85, and it is not close to zero: C_T/σ is 0.14, and its
-measured figure of merit is 0.57, which says without any rotor model that at
+and treat all of its power as profile. The lowest thrust among the seven is
+the DA4002 9x2.85, and it is not close to zero: over the window its C_T/σ
+averages 0.14 and its measured figure of merit 0.57, which says without any rotor model that at
 least 57 percent of its power is ideal induced power. Read as all profile,
 its power gives a blade drag coefficient of 0.103, five times what the
 section can plausibly have. Taking the ideal induced power out first turns
@@ -1129,8 +1170,8 @@ else.
 
 So at fixed weight the answer to the first half of Govindarajan's question is
 that the error is diluted, not amplified. A 7.4 percent section drag error
-arrives as a 2.9 percent hover power error, because two thirds of hover power
-is induced and no drag error can touch it.
+arrives as a 2.9 percent hover power error, because 63 percent of hover
+power is induced and no drag error can touch it.
 
 **And that part generalises.** Push the same fully correlated 11.7 percent
 drag error through every one of the 28 in-envelope rotors in the sizing sweep
@@ -1174,7 +1215,7 @@ the true drag rather than the predicted drag moves the whole aircraft:
 | −4.5 percent, median | 16.20 kg | +492 g | 1.7 percent | 4.1 percent | 3.0 percent |
 | +10.2 percent, 95th percentile | 14.76 kg | −954 g | 3.6 percent | 9.0 percent | 6.5 percent |
 
-Read the last two columns together and the compounding Govindarajan warned
+Read the two hover power columns together and the compounding Govindarajan warned
 about is visible and measured. Holding the aircraft's weight fixed, a 19
 percent drag error is an 8 percent power error. Let the battery grow to feed
 that power and the aircraft grow to carry the battery, and the same drag error
@@ -1186,8 +1227,8 @@ percent error in section drag is 0.74 at the 5th percentile, 0.68 at the
 median and 0.63 at the 95th. It is below one at every point of the
 distribution, and remarkably steady across it. The error compounds inside the
 loop and still arrives at the aircraft smaller than it started, because
-payload and structure make up 60 percent of the aircraft and neither of them
-cares about drag.
+payload and structure make up 56 percent of the aircraft, and drag reaches
+the structure only through the total weight.
 
 Both halves of that sentence matter. A designer who reads the amplification
 factor alone and concludes that the drag error is harmless has missed that the
@@ -1227,8 +1268,8 @@ through all of it: the coefficient drifts only from 0.938 to 0.963 across the
 whole speed range.
 
 There is an unhappy coincidence in those two columns. Shaft power is lowest at
-12 m/s and the profile share peaks at 14. The speed this aircraft would cruise
-at, because it is the cheapest, is within two metres per second of the speed
+12 m/s and the profile share peaks at 14. The speed that keeps this aircraft
+in the air longest is within two metres per second of the speed
 where a surrogate drag error does the most damage. Sizing an endurance mission
 at the best-endurance speed puts the design exactly where this uncertainty
 matters most.
@@ -1256,7 +1297,7 @@ conditions move. B is a broad plateau that works nearly everywhere.
 
 † A's peak comes from a condition where NeuralFoil reports almost no
 confidence, so 233 is an optimistic ceiling and not a real number. The
-fitted model in section 3.4 puts the expected drag error there near 18
+fitted model in section 3.4 puts the expected drag error there near 16
 percent, and section 3.1 shows L/D reads 15 percent high even where
 confidence is good. Airfoil A sits on a razor-thin peak.
 
@@ -1286,14 +1327,18 @@ retain at least 0.4 percent chord local thickness. Forty paired valid draws
 shape is reported. Under that declared physical population, the build-robust
 design gives up substantial on-paper performance and does not improve the
 held-out mean, fifth percentile or minimum. This is a null/negative result.
-The earlier twofold claim was produced by scoring self-crossing geometries and
+Both designs were made for this comparison on a coarser grid, so the first
+is close to airfoil B of section 3.6 but not the same shape. The earlier
+twofold claim was produced by scoring self-crossing geometries and
 is withdrawn.
 
 ### 3.9 Putting the measured confidence inside the optimizer
 
 Section 3.1 showed the confidence score is a reliable warning about drag
-error. Section 3.3 showed the warning is mostly about XFoil's physics. And
-drag is what carries the L/D error. So put the warning inside the optimizer.
+error. Section 3.3 showed the warning covers XFoil's physics as well as the
+network's copying. And
+where confidence is low, drag is what carries the L/D error. So put the
+warning inside the optimizer.
 
 Alongside the worst-case L/D, the optimizer gets a second reward for landing
 where NeuralFoil is confident, controlled by one dial called `w_conf`. The
@@ -1323,11 +1368,12 @@ A small nudge on the dial, `w_conf` = 0.5, breaks the tie. The design moves
 to a mean confidence of 0.96, where the measured drag error is about 9
 percent, and the predicted worst-case L/D drops 2 percent, from 38.5 to
 37.7. Push harder and you pay steadily more for a little more confidence: at
-`w_conf` = 8 the predicted L/D is 35.2. The shapes themselves barely change,
-and the two extremes are shown in the figure.
+`w_conf` = 8 the predicted L/D is 35.2. The shape moves with it: between the
+two extremes, shown in the figure, camber falls from 6.9 to 5.6 percent and
+the lower surface shifts by up to 2.7 percent of chord.
 
 Two cautions. That "expected drag error" column is a population statistic
-from 94 other airfoils, not a measurement of these designs, and none of them
+from the 55 UIUC airfoils, not a measurement of these designs, and none of them
 have been tested. And as section 1.4 says plainly, penalizing a surrogate's
 uncertainty inside an optimizer isn't new; trust-region methods and
 Kriging-based search rules have done it for decades. What's specific here is
@@ -1345,52 +1391,59 @@ bigger network won't fix it. But part of the error is a steady bias, and it
 leans the same way in both tunnels. NeuralFoil's drag is too high by 12 to 13
 percent on average at Re = 60,000. From Re = 300,000 up it's too low by 4 to 7
 percent. And at zero or negative lift it's too high by 10 to 14 percent. A bias that
-repeats in two independent tunnels ought to be learnable in one and removable
+repeats in two tunnels ought to be learnable in one and removable
 in the other. Against that, most of the error looks like scatter, and the two
 archives disagree with each other by 10.9 percent, so some of the bias may
 belong to one tunnel.
 
-**The first test.** The simplest correction, A, works in both directions.
-Learn on UIUC, and Princeton's mean drag error falls from 11.10 to 9.92
-percent, a change of 1.19 points with a 95 percent interval of 0.80 to 1.59.
-Learn on Princeton, and UIUC's falls from 12.32 to 11.46, a change of 0.86
-points (interval 0.11 to 1.56). Pooled, with whole airfoils held out, it goes
-from 11.69 to 10.48. Both cross-tunnel intervals clear zero, so the bias is
-real and it travels. The prediction written beforehand had asked for at least
-a full point in both directions, and the UIUC side missed it by 0.14.
+**The first test.** The simplest correction, A, works in one direction.
+Learn on UIUC, and Princeton's mean drag error falls from 11.10 to 9.89
+percent, a change of 1.21 points with a 95 percent interval of 0.91 to 1.51.
+Learn on Princeton, and UIUC's falls from 12.32 to 11.73, a change of 0.59
+points, but the interval runs from a gain of 1.30 to a loss of 0.16. Pooled,
+with whole airfoils held out, it goes from 11.69 to 10.48. The rule written
+beforehand needed the whole interval below zero in both directions, so A
+fails it on the UIUC side. The first run of this test let the training tunnel
+keep the 15 airfoils both tunnels measured, and there both intervals cleared
+zero (a change of 0.86 points on the UIUC side). Training on fewer points
+explains little of the drop: random subsets of the Princeton data the same
+size as the corrected training set average a change of 0.79 points.
 
 The gain sits at the slow end. At Re = 60,000 the error falls from 16.8 to
-13.2 percent in Princeton and from 21.7 to 17.9 in UIUC. At the fast end it
-backfires: UIUC's band from Re = 300,000 to 400,000 goes from 9.8 to 10.2
-percent, and its band from 400,000 to 500,000 from 9.2 to 10.3. Fitted on both
-tunnels and scored once on the locked NASA Langley E387, the mean drag error
+13.0 percent in Princeton and from 21.7 to 18.0 in UIUC. At the fast end it
+backfires: UIUC's band from Re = 300,000 to 400,000 goes from 9.8 to 10.7
+percent, and its band from 400,000 to 500,000 from 9.2 to 10.8. Fitted on both
+tunnels and scored once on NASA Langley's E387, the mean drag error
 went from 13.0 to 12.6 percent and the median from 11.2 to 10.2. It was better on 53
-percent of the 234 points. One airfoil gets no interval, so that is weak
+percent of the 234 points. The E387 is in the training data; left out, the
+mean still goes to 12.7 percent. One airfoil gets no interval, so that is weak
 support, not strong.
 
-**Six more corrections, none of which did better.** Each row below was a
+**Six more corrections, none of which added a reliable gain.** Each row below was a
 separate attempt with its own written rule. Changes are in percentage points
 from NeuralFoil's drag error, so below zero is better.
 
 | Correction | Learn UIUC, score Princeton | Learn Princeton, score UIUC | 10-fold | The written rule |
 |---|---|---|---|---|
-| A: Re and lift | −1.19 | −0.86 | −1.21 | Missed by 0.14 on the UIUC side |
-| B: A plus camber, thickness | −0.86 | −0.40 | −1.25 | Failed, UIUC interval includes zero |
-| C: B plus confidence | −0.68 | −0.47 | −1.32 | Failed, UIUC interval includes zero |
-| A below Re 150,000 only | −0.82 | −0.92 | −0.96 | Failed, no gain over A |
-| E: more flexible Re and lift | −1.14 | −1.18 | −1.31 | 0.10 over A, as predicted |
-| F: A plus boundary-layer state | −0.87 | −1.04 | −1.49 | Failed, under 0.5 over A, worse learning on UIUC |
-| G: F plus transition movement | −0.79 | −1.09 | −1.67 | Failed, under 0.5 over A, worse learning on UIUC |
+| A: Re and lift | −1.21 | −0.59 | −1.21 | Failed, UIUC interval includes zero |
+| B: A plus camber, thickness | −1.07 | −0.62 | −1.25 | Failed, UIUC interval includes zero |
+| C: B plus confidence | −0.67 | −0.69 | −1.32 | Failed, UIUC interval includes zero |
+| A below Re 150,000 only | −0.98 | −0.93 | −0.96 | Failed, 0.23 worse than A learning on UIUC |
+| E: more flexible Re and lift | −1.26 | −0.67 | −1.31 | 0.10 over A pooled, under 0.1 either way |
+| F: A plus boundary-layer state | −1.08 | −0.65 | −1.49 | Failed, under 0.5 over A, worse learning on UIUC |
+| G: F plus transition movement | −0.95 | −0.69 | −1.67 | Failed, under 0.5 over A, worse learning on UIUC |
 
 Adding camber and thickness (B), and then NeuralFoil's confidence (C), made
-the cross-tunnel result worse. Learning on Princeton and scoring UIUC, their
-intervals ran from −1.28 to +0.63 and from −1.34 to +0.55 points, so they
-couldn't be told apart from no correction at all. Extra inputs let the model
-learn quirks of one tunnel, and the simpler model traveled better. Applying A
-only below Re = 150,000 removed the harm at the fast end but threw away the
-gains in the middle bands, and learning on UIUC it ended 0.37 points worse than
-A in Princeton. The 150,000 cutoff was picked after seeing A's results by
-band, so even that test was informed rather than blind. Letting the correction
+the result learning on UIUC worse and changed little learning on Princeton.
+There their intervals ran from −1.43 to +0.28 and from −1.52 to +0.20 points,
+so they couldn't be told apart from no correction at all. Extra inputs let the
+model learn quirks of one tunnel. Applying A only below Re = 150,000 removed
+the harm at the fast end but threw away the gains in the middle bands, and
+learning on UIUC it ended 0.23 points worse than A in Princeton. It is the
+only one of these seven with both cross-tunnel intervals below zero (−1.21 to −0.75
+and −1.30 to −0.51), but its rule asked for a gain over A in both directions,
+and the 150,000 cutoff was picked after seeing A's results by band, so even
+that test was informed rather than blind. Letting the correction
 bend more, with lift cubed, Re squared and two cross terms (E), added 0.10
 points. A smooth function of speed and lift is used up.
 
@@ -1401,8 +1454,8 @@ moves over half a degree either side. Those went into F and G. The suction
 side was chosen by the sign of NeuralFoil's own lift, because section 3.3
 showed that always taking the upper surface reverses the sign of the effect
 below zero lift. Pooled, F and G gain 0.28 and 0.46 points over A, short of the half point
-the rule asked for. Learning on UIUC they do worse than A in Princeton, 10.23
-and 10.31 percent against 9.92, and learning on Princeton they do slightly
+the rule asked for. Learning on UIUC they do worse than A in Princeton, 10.02
+and 10.15 percent against 9.89, and learning on Princeton they do slightly
 better. The gain doesn't carry from tunnel to tunnel.
 
 **What is left.** After A, the leftover error breaks into three parts. An
@@ -1419,7 +1472,7 @@ though only two repeat pairs back the figure.
 
 The scatter does lean one way. Inside a polar the leftover error is larger
 where transition sits further forward on the suction side, with a rank
-correlation of −0.22, and where transition is moving fast, −0.17. That is about
+correlation of −0.22, and where transition moves slowly with angle, −0.17. That is about
 the size of the error and not its direction, which is why a correction that
 shifts the average can't use it.
 
@@ -1427,8 +1480,8 @@ shifts the average can't use it.
 the fitted error model of section 3.4. Seven boundary-layer inputs were added to
 the model that uses confidence and Reynolds number. Pooled, the model's fit score
 (the Gamma deviance it is fitted to) improved by 7.4 percent, and learning on
-UIUC by 7.9 percent. Learning on
-Princeton it improved by only 1.3 percent, and the interval reached past zero,
+UIUC by 8.5 percent. Learning on
+Princeton it improved by only 2.0 percent, and the interval reached past zero,
 so the rule written for it failed. A check made afterwards, not planned, points
 the same way. The published model of section 3.4 already carries angle of attack, camber
 and thickness, and it scores as well as the model with the boundary-layer state.
@@ -1437,13 +1490,14 @@ directions, with the whole interval above zero. Section 3.4's model stands as
 published. The idea also came from looking at these same points, so even the
 pooled gain isn't a clean confirmation.
 
-**Where that leaves it.** One correction survives. A trims the mean drag error
-from 11.7 to 10.5 percent, about a tenth, and most of the gain is below Re =
-150,000. Everything tried after it either missed its written rule or didn't
-carry between tunnels. Of the five written entries, three failed the rule
-written for them. One was met in direction and missed in size on one side. The
-last was a measurement of the leftover error, with four predictions, two of which
-held. The 78 percent that is scatter inside a polar isn't reached by a smooth
+**Where that leaves it.** No correction passed the rule written for it. A
+trims the mean drag error from 11.7 to 10.5 percent, about a tenth, when whole
+airfoils are held out from both tunnels pooled, and most of the gain is below
+Re = 150,000. Learned in one tunnel and scored on airfoils only the other
+tunnel measured, it carries from UIUC to Princeton (1.2 points) but not
+reliably back (0.6 points, interval past zero). Of the five written entries,
+four failed the rule written for them. The last was a measurement of the
+leftover error, with four predictions, one of which held. The 78 percent that is scatter inside a polar isn't reached by a smooth
 function of speed and lift or by NeuralFoil's own boundary-layer state. Going
 further most likely needs measurements that record where transition actually
 happened, or a physical model of the bubble, and not another fit to these
@@ -1455,13 +1509,12 @@ points.
 ## 4. Discussion
 
 Know when to trust the stand-in, and know what to trust it about. From
-Re = 100,000 up, NeuralFoil's drag lands within 7 to 10 percent of
+Re = 100,000 up, NeuralFoil's drag is typically within 6 to 10 percent of
 measurement and its lift within a few hundredths for ordinary shapes. That
-holds in two separate tunnels. From Re = 200,000 up its drag error is no
-bigger than the disagreement between those tunnels, so at those speeds it
-has reached the limit of what the experiments can check. Below Re = 100,000,
-for very cambered high-lift shapes, and for L/D in general, it turns
-optimistic.
+holds in two separate tunnels. From Re = 200,000 up its drag error is about
+the same size as the disagreement between those tunnels. Near Re = 60,000 it
+reads drag 12 to 13 percent high. On lift for very cambered shapes, and on
+L/D in general, it turns optimistic.
 
 The split changes what all that means. NeuralFoil is a faithful copy of
 XFoil, within 3 percent on drag and 0.01 on lift, and it's marginally closer
@@ -1470,31 +1523,32 @@ to reality than XFoil itself. The 11 to 12 percent drag error, the Re =
 inherited whole. So anyone who wants better slow-speed drag than this won't
 get it from a bigger network trained on more XFoil. They'll need better
 physics to train on, or a correction from experiment. Section
-3.10 tried the second route. A correction learned in one tunnel and applied in
-the other recovers about 1.2 points of the 11.7, and six further corrections
-did not add a reliable second gain.
+3.10 tried the second route. A smooth correction recovers about 1.2 points of
+the 11.7 with whole airfoils held out, carries from UIUC to Princeton but not
+reliably back, and six further corrections did not add a reliable second gain.
 
 **A benchmark number is worth what it does downstream.** Eleven point seven
 percent is a scoreboard entry until someone asks what it costs. Section 3.5
-follows it: through a hovering rotor, where two thirds of the power is induced
-and untouchable, so a 7.4 percent section drag error over the blade arrives as
+follows it: through a hovering rotor, where 63 percent of the power is
+induced and untouchable, so a 7.4 percent section drag error over the blade arrives as
 a 2.9 percent power error; then through a design loop, where battery mass
-feeds back into weight and weight back into power, and that same error becomes
-15 percent of hover power at the tail of the distribution but only 12 percent
-of take-off weight. The chain both dilutes and compounds, in different places,
+feeds back into weight and weight back into power, and a tail-case drag error
+of 19 percent becomes 18 percent of hover power but only 14 percent of
+take-off weight. The chain both dilutes and compounds, in different places,
 and neither effect is visible from the section number alone. The solver those
 ratios come out of was checked against 14 measured propellers with a known
-section before any of this was run. Inside Re 40,000 to 98,000 it lands within
+section before any of this was run. On the seven that reach Re 40,000 to
+98,000 it lands within
 a percent of measured thrust on average and 4 percent high on power, with 9 and
 13 percent scatter, and nothing in that database reaches the Reynolds numbers
 this rotor runs at, so the check sits below the operating point rather than on
 it. And hover is the friendly case. Fly the same rotor forward and the
 profile share of shaft power climbs from 41 to 68 percent, so the same
-section error costs 1.7 times as much at cruise as it does hovering. Uncertainty
+section error costs 1.7 times as much at 14 m/s as it does hovering. Uncertainty
 quantification earns its keep exactly here: it says how much of what is
 unknown early survives to the end. For this aircraft the answer is about two
 thirds of a percent of take-off weight per percent of section drag, and a
-three kilogram spread on a 15.7 kg design across the 90 percent interval of
+three and a half kilogram spread on a 15.7 kg design across the 90 percent interval of
 the measured error.
 
 The confidence score, meanwhile, is more useful than it was designed to be.
@@ -1541,7 +1595,7 @@ predicted performance.
   and it covers their plain form only. Flapped and gurney-flap versions and
   UIUC Volume 5 aren't in it. Two UIUC airfoils were dropped because the
   17-number description couldn't reproduce them. The Princeton data are
-  older, that tunnel's turbulence level isn't recorded, and the two archives
+  older, that tunnel's turbulence rises as it slows, and the two archives
   differ by 10.9 percent in drag on matched points. That number includes more
   than tunnel repeatability and does not bound every result in this paper.
   Where only design coordinates exist, which is all of the
@@ -1558,8 +1612,9 @@ predicted performance.
   not in nailing individual points.
 - **The correction tests are partly informed by the data they score.** The
   Re = 150,000 gate was chosen after seeing A's results by Reynolds band, and
-  the error-bar test came from correlations found on the same points. The locked
-  LTPT tunnel has one airfoil and got a second look that was not a clean test.
+  the error-bar test came from correlations found on the same points. The
+  LTPT tunnel has one airfoil, which is also in the training data, and got a
+  second look that was not a clean test.
   The 1.2 points is a mean over these 94 airfoils, not a promise for a new one.
 - **The "expected drag error" attached to the optimized designs is a
   population statistic**, not a measurement of those designs.
@@ -1569,19 +1624,19 @@ predicted performance.
   transition location rather than a measured one, so it asks whether XFoil
   errs more where XFoil itself puts transition early. A solver that places
   transition in the wrong spot would not reveal that here, and nothing in
-  either archive measures where transition actually happened. Ruling out
-  turbulence intensity as the alternative rests on one expert's estimate of
-  how a low-speed tunnel behaves, not on a measurement in either facility,
-  since neither archive recorded one. Intensity is also only one parameter of
+  either archive measures where transition actually happened. Turbulence
+  intensity was checked against each tunnel's own published values, and the
+  UIUC ones were read by eye from a plot. Intensity is also only one parameter of
   a turbulent flow, and Barlow notes that its length scales matter too.
-  Mack's correlation takes intensity alone, so what is ruled out here is the
-  intensity of the freestream and not everything about its turbulence.
+  Mack's correlation takes intensity alone, so the test covers the intensity of
+  the freestream and not everything about its turbulence.
 - **The 3.7 percent floor is precision, not accuracy.** Repeat runs bound
   the random part of a tunnel measurement and nothing else. A systematic
   error cannot appear in them, because a miscalibrated balance repeats its
-  own offset exactly. Neither archive publishes a calibration uncertainty
-  budget, so the total experimental error at any point is larger than 3.7
-  percent by an amount this paper cannot quantify.
+  own offset exactly. Princeton's report puts the accuracy of its own
+measurements at about ±1 percent in lift and ±4 percent in drag (Selig,
+Donovan and Fraser, 1989). This paper has no such figure for UIUC, so it
+cannot give a total experimental error for both.
 - **Unsteadiness and measurement scatter are not separated here.** Lift and
   drag at these Reynolds numbers are genuinely unsteady, so a single
   time-averaged number may not be the right target in the first place. The
@@ -1596,8 +1651,8 @@ predicted performance.
   it lands within 1 percent of thrust on average and 4 percent high on power,
   with 9 and 13 percent scatter and the two blade families missing in
   opposite directions. No propeller in that database reaches the Re 118,000
-  to 475,000 this rotor runs at, and six of the seven are 77 to 89 percent
-  induced against this rotor's 63, so the profile-power channel the drag
+  to 475,000 this rotor runs at, and at the top of their sweeps six of the
+seven are 77 to 89 percent induced against this rotor's 63, so the profile-power channel the drag
   error travels through is the less exercised half. The absolute power
   numbers in section 3.5 should still not be read as a prediction of what
   this rotor would draw on a test stand; the ratios between perturbed and
@@ -1633,11 +1688,12 @@ predicted performance.
 
 This paper tests NeuralFoil against 9,130 wind-tunnel measurements on 94
 airfoils in two separate tunnels below Re = 500,000, runs XFoil at every one
-of those conditions, and puts an honest error bar on every number.
+of those conditions, and puts an honest error bar on every headline number.
 
-The stand-in is accurate on drag from Re = 100,000 up, optimistic below that
-and for high-lift shapes, and the same in both labs. From Re = 200,000 up
-its drag error is no bigger than the disagreement between those labs. Almost
+The stand-in is accurate on drag from Re = 100,000 up, reads drag high near
+Re = 60,000 and lift high for high-lift shapes, and does the same in both
+labs. From Re = 200,000 up
+its drag error is about the same size as the disagreement between those labs. Almost
 all of its error is XFoil's, inherited faithfully; the network itself adds
 about 3 percent on drag and 0.01 on lift, and lands slightly closer to
 reality than the solver it copies. Its confidence score is a usable warning
@@ -1645,10 +1701,11 @@ about drag error, and about XFoil's physics error, but not about lift, and
 the airfoil-level version of that result belongs to one sample. A fitted
 model turns confidence, Reynolds number, angle and camber into an expected
 drag error that carries over between tunnels. The transition inputs
-reproduce trip-strip measurements. Running the model on a wing's measured
-shape instead of its drawing removes about a sixth of the drag error. A correction learned in one tunnel and applied in the other
-trims it from 11.7 to 10.5 percent, and nothing tried after that added a
-reliable second gain, because 78 percent of what's left is scatter inside a
+reproduce the effect of trips near the leading edge, though not of a single
+strip further back. Running the model on a wing's measured
+shape instead of its drawing removes about an eighth of the drag error. A smooth correction trims it from 11.7 to 10.5 percent with
+whole airfoils held out, though learned in one tunnel it carries to the other
+in one direction only, and nothing tried after that added a reliable second gain, because 78 percent of what's left is scatter inside a
 single polar. And
 fed back into the optimizer with its measured meaning, the confidence score
 moves designs out of the least reliable region for about 2 percent of
@@ -1657,11 +1714,12 @@ predicted performance.
 And the number does not stay a scoreboard entry. Carried through a hovering
 rotor whose blade sits entirely inside the benchmark's Reynolds range, and
 then through a design loop that closes battery mass against take-off weight,
-a percent of section drag error arrives as 0.63 percent of take-off weight,
-after the loop has roughly doubled the hover-power error along the way. The
-error is diluted by the two thirds of hover power that is induced, compounded
+a percent of section drag error arrives as 0.63 to 0.74 percent of take-off
+weight,
+after the loop has more than doubled the hover-power error along the way. The
+error is diluted by the 63 percent of hover power that is induced, compounded
 by the battery feeding back into the weight, and diluted again by a payload
-and a structure that do not care about drag. The rotor solver itself was
+and a structure that drag does not touch directly. The rotor solver itself was
 checked against measured propellers with a known section, and lands within a
 percent of thrust and 4 percent of power on average, below the Reynolds numbers
 this rotor runs at rather than at them. The propagated number belongs to
@@ -1670,7 +1728,7 @@ of four in propagated error the mechanism is the same one: power error is 0.93
 times the profile share of shaft power times the section drag error. That
 holds in forward flight too, where the profile share climbs from 41 percent in
 hover to 68 percent at 14 m/s and the same drag error costs 1.7 times as much.
-The speed this aircraft would cruise at for endurance is within two metres
+The speed that keeps this aircraft in the air longest is within two metres
 per second of the speed where the surrogate's error does the most damage. On
 this 15.7 kg aircraft the 90 percent interval of the measured drag error is
 worth about three and a half kilograms of take-off mass.
@@ -1678,7 +1736,8 @@ worth about three and a half kilograms of take-off mass.
 Four things would push this further. A third tunnel, with documented
 turbulence and flapped configurations. A measured rotor or propeller in the
 Re 100,000 to 500,000 range with a published section, so the solver can be
-checked where this rotor actually runs. No public database has one. A training
+checked where this rotor actually runs. None of the databases used here has
+one. A training
 set for the surrogate that includes experimental or higher-fidelity slow-speed
 data, since the split here shows that more XFoil will not help. And a real
 wind-tunnel test of 3D-printed robust and peak-tuned airfoils, with their
@@ -1778,5 +1837,5 @@ cited below.
 *Reproducibility: all code, configuration files, extracted data as CSV, the
 fitted error model as JSON, and every figure are in the project repository.
 Software versions are pinned and random seeds are fixed. Every study writes
-its data to disk before making any plots, and a test suite pins every number
-quoted in this paper to those data files.*
+its data to disk before making any plots, and a test suite checks the headline numbers
+in this paper against those data files.*

@@ -11,17 +11,22 @@ Ridge strength is fixed at 1.0 on standardized inputs, chosen before any result 
 
 Step 1: score A, B and C on the test bench (two cross-tunnel splits and 10-fold airfoil CV).
 Step 2: pick the best model that LTPT can use (A or B), fit it on both tunnels, and score it
-        once on the locked third tunnel, NASA Langley LTPT E387.
+        once on NASA Langley LTPT E387. That is the same airfoil in a third tunnel, not an
+        unseen airfoil: E387 is in the training data (421 of 9,130 points). The result files
+        were written once, on 29 Oct (entry 1) and 31 Oct (entry 2). A plain run leaves them
+        alone; --rescore overwrites them and says so.
 
 Inputs : data/xfoil_decomposition.csv (through testbench.py), data/uiuc_kulfan_fit.csv,
          data/soartech8_kulfan_fit.csv, data/ltpt_neuralfoil_validation.csv
 Outputs: data/drag_correction_bench.csv     bench results for A, B, C and the baseline
          data/drag_correction_by_Re.csv     error by Reynolds-number band, before and after
-         data/drag_correction_ltpt.csv      the one locked-test result
-Run    : python benchmark/drag_correction.py
+         data/drag_correction_ltpt.csv      the one locked-test result (only with --rescore)
+Run    : python benchmark/drag_correction.py [--rescore]
+         python benchmark/drag_correction.py --size-check   (plan entry 6: training size against leakage)
 """
 
 import os
+import sys
 import numpy as np
 import pandas as pd
 
@@ -69,11 +74,15 @@ def with_shape(d):
 
 
 class Correction:
-    def __init__(self, feats):
+    """Ridge correction of log(CD_tunnel / CD_NeuralFoil). design(d) builds the input columns;
+    every correction in the plan shares this class and differs only in its design function."""
+
+    def __init__(self, feats, design=None):
         self.feats = feats
+        self.design = design_matrix if design is None else design
 
     def fit(self, d):
-        X = design_matrix(d)[self.feats].to_numpy()
+        X = self.design(d)[self.feats].to_numpy()
         y = np.log(d.WT_CD.to_numpy(float) / d.NF_CD.to_numpy(float))
         ok = np.isfinite(X).all(1) & np.isfinite(y)
         X, y = X[ok], y[ok]
@@ -85,7 +94,7 @@ class Correction:
         return self
 
     def predict(self, d):
-        Z = (design_matrix(d)[self.feats].to_numpy() - self.mu) / self.sd
+        Z = (self.design(d)[self.feats].to_numpy() - self.mu) / self.sd
         return d.NF_CD.to_numpy(float) * np.exp(self.b0 + np.einsum("ij,j->i", Z, self.b))  # einsum: matmul raises false warnings on macOS numpy 2.0
 
 
@@ -115,9 +124,12 @@ def by_re(d, model, re_max=None):
                                                  corrected=("err_corr", "mean")).reset_index())
 
 
-def ltpt_test(model, re_max=None):
+def ltpt_test(model, re_max=None, drop_e387=False):
+    """drop_e387: leave E387 out of the training data, to see how much seeing it in two tunnels helps."""
     d = tb.load()
     d = d if re_max is None else d[d.Re <= re_max]
+    if drop_e387:
+        d = d[d.airfoil != "e387"]
     m = Correction(FEATURES[model]).fit(with_shape(d))
     t = pd.read_csv(os.path.join(DATA, "ltpt_neuralfoil_validation.csv"))
     t = t[(t.cd > 0) & ~t.hysteresis.astype(bool) & ~t.turbulator.astype(bool)].copy()
@@ -128,13 +140,56 @@ def ltpt_test(model, re_max=None):
         corr = np.where(t.Re <= re_max, corr, t.NF_CD.to_numpy(float))
     e_nf = np.abs(t.NF_CD - t.cd) / t.cd
     e_c = np.abs(corr - t.cd) / t.cd
-    return pd.DataFrame([dict(model=model + ("" if re_max is None else f"_Re<={re_max}"), n_points=len(t), neuralfoil=e_nf.mean(), corrected=e_c.mean(),
+    return pd.DataFrame([dict(model=model + ("" if re_max is None else f"_Re<={re_max}"), n_train=len(d), n_points=len(t), neuralfoil=e_nf.mean(), corrected=e_c.mean(),
                               neuralfoil_median=e_nf.median(), corrected_median=e_c.median(),
                               share_improved=(e_c < e_nf).mean())])
 
 
+def size_check(n_draws=200, seed=1):
+    """Plan entry 6: is the change from the clean split due to fewer training points? Train A on random
+    whole-airfoil subsets of the full training tunnel (shared airfoils kept or dropped at random), each as
+    big as the clean training set, and compare."""
+    d = tb.load()
+    cand = candidate(FEATURES["A"])
+    rng = np.random.default_rng(seed)
+    for a, b in [("UIUC", "Princeton"), ("Princeton", "UIUC")]:
+        tr, te = d[d.tunnel == a], d[d.tunnel == b]
+        clean = tr[~tr.airfoil.isin(set(te.airfoil))]
+        cnt = tr.airfoil.value_counts()
+        res = []
+        for _ in range(n_draws):
+            take, n = [], 0
+            for af in rng.permutation(sorted(cnt.index)):
+                if n >= len(clean):
+                    break
+                take.append(af); n += cnt[af]
+            res.append(100 * tb.score("A", "", te, cand(tr[tr.airfoil.isin(take)], te))["vs_neuralfoil"])
+        res = np.array(res)
+        full = 100 * tb.score("A", "", te, cand(tr, te))["vs_neuralfoil"]
+        cl = 100 * tb.score("A", "", te, cand(clean, te))["vs_neuralfoil"]
+        print(f"{a}->{b}: all {len(tr)} points {full:+.2f}; clean {len(clean)} points {cl:+.2f}; "
+              f"{n_draws} random subsets of the same size: mean {res.mean():+.2f}, middle 95% "
+              f"{np.percentile(res, 2.5):+.2f} to {np.percentile(res, 97.5):+.2f}, {100 * np.mean(res >= cl):.1f}% as weak as clean")
+
+
+def write_locked(df, name, rescore):
+    """The LTPT files hold a result scored once. Rewrite them only when asked, and say so."""
+    path = os.path.join(DATA, name)
+    if os.path.exists(path) and not rescore:
+        print(f"Kept {name} as recorded (pass --rescore to overwrite it). Stored result:")
+        print(pd.read_csv(path).to_string(index=False))
+        return
+    if os.path.exists(path):
+        print(f"WARNING: --rescore given. Overwriting the locked result in {name}. This is a re-look, not a clean test.")
+    df.to_csv(path, index=False, float_format="%.6g")
+
+
 if __name__ == "__main__":
+    RESCORE = "--rescore" in sys.argv[1:]
     pd.set_option("display.width", 160)
+    if "--size-check" in sys.argv[1:]:
+        size_check()
+        sys.exit()
     cands = {"neuralfoil": tb.neuralfoil, **{f"correction_{k}": candidate(v) for k, v in FEATURES.items()}}
     res = tb.run(cands)
     tb.check_baseline(res)
@@ -150,10 +205,10 @@ if __name__ == "__main__":
     print(f"\nBy Re band, model {best} (cross-tunnel):")
     print(rb.assign(neuralfoil=(rb.neuralfoil * 100).round(1), corrected=(rb.corrected * 100).round(1)).to_string(index=False))
 
-    lt = ltpt_test(best)
-    lt.to_csv(os.path.join(DATA, "drag_correction_ltpt.csv"), index=False, float_format="%.6g")
-    print("\nLocked test, NASA Langley LTPT E387 (scored once):")
-    print(lt.to_string(index=False))
+    print("\nNASA Langley LTPT E387, same airfoil in a third tunnel (scored once, entry 1):")
+    write_locked(ltpt_test("A").drop(columns="n_train"), "drag_correction_ltpt.csv", RESCORE)
+    print(f"Check, not a locked result: A with E387 left out of training (best on the bench now: {best})")
+    print(ltpt_test("A", drop_e387=True).to_string(index=False))
 
     # Entry 2 of the plan (written before running): correction A at Re <= 150,000 only.
     gated = tb.run({"correction_A_Re<=150k": candidate(FEATURES["A"], RE_GATE)})
@@ -164,6 +219,5 @@ if __name__ == "__main__":
     rg = by_re(tb.load(), "A", RE_GATE)
     rg.to_csv(os.path.join(DATA, "drag_correction_gated_by_Re.csv"), index=False, float_format="%.6g")
     print(rg.assign(neuralfoil=(rg.neuralfoil * 100).round(1), corrected=(rg.corrected * 100).round(1)).to_string(index=False))
-    lg = ltpt_test("A", RE_GATE)
-    lg.to_csv(os.path.join(DATA, "drag_correction_gated_ltpt.csv"), index=False, float_format="%.6g")
-    print("LTPT second look (not a clean test):"); print(lg.to_string(index=False))
+    print("LTPT second look (not a clean test):")
+    write_locked(ltpt_test("A", RE_GATE).drop(columns="n_train"), "drag_correction_gated_ltpt.csv", RESCORE)

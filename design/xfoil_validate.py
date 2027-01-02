@@ -9,11 +9,11 @@ than independent physical ground truth.
 """
 
 import os
-import subprocess
-import tempfile
 import numpy as np
 import pandas as pd
 import aerosandbox as asb
+
+from airfoil_designer import xfoil_polar
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
 RE = 200e3
@@ -26,43 +26,8 @@ if not os.path.exists(XFOIL):
 
 
 def run_xfoil_polar(coords, Re, alphas):
-    """Return DataFrame(alpha, CL, CD, CM) from an XFoil viscous sweep.
-
-    XFoil quirks handled: panel-node limit (repanel to ~160 pts), the airfoil
-    name prompt (write a name header line), and inline path parsing (run from
-    the temp dir with a relative filename). The alpha sweep is sequential so
-    each point warm-starts from the previous -- best for viscous convergence.
-    """
-    af = asb.Airfoil(coordinates=coords).repanel(n_points_per_side=80)
-    with tempfile.TemporaryDirectory() as d:
-        with open(os.path.join(d, "af.dat"), "w") as f:
-            f.write("design\n")
-            for x, y in af.coordinates:
-                f.write(f"{x:.6f} {y:.6f}\n")
-        cmds = (["PLOP", "G F", "",                 # graphics off (headless)
-                 "LOAD af.dat", "PANE",
-                 "OPER", f"VISC {Re:.0f}", "ITER 200",
-                 "PACC", "polar.txt", ""]
-                + [f"ALFA {a:.3f}" for a in alphas]
-                + ["PACC", "", "QUIT"])
-        try:
-            subprocess.run([XFOIL], input="\n".join(cmds) + "\n",
-                           capture_output=True, text=True, timeout=180, cwd=d)
-        except Exception as e:
-            print("  xfoil call failed:", e); return pd.DataFrame()
-        pol = os.path.join(d, "polar.txt")
-        if not os.path.exists(pol):
-            return pd.DataFrame()
-        rows = []
-        for line in open(pol):
-            parts = line.split()
-            if len(parts) >= 5:
-                try:
-                    rows.append((float(parts[0]), float(parts[1]),
-                                 float(parts[2]), float(parts[4])))
-                except ValueError:
-                    continue   # header / separator lines
-        return pd.DataFrame(rows, columns=["alpha", "CL", "CD", "CM"])
+    """DataFrame(alpha, CL, CD, CM) from an XFoil viscous sweep, 200 iterations."""
+    return xfoil_polar(coords, Re, alphas, XFOIL, n_iter=200)
 
 
 designs = {

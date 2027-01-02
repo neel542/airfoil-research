@@ -67,8 +67,17 @@ def save(fig, name, suptitle=None):
     if suptitle:
         fig.suptitle(suptitle, fontsize=12.5, fontweight="bold", y=1.02)
     fig.tight_layout()
-    fig.savefig(os.path.join(FIG, name), bbox_inches="tight")
-    plt.close(fig)
+    # Draw to a temporary name and rename on success, so a crash mid-run
+    # never leaves a half-written figure in place of the old one.
+    final = os.path.join(FIG, name)
+    tmp = os.path.join(FIG, f".tmp_{os.getpid()}_{name}")
+    try:
+        fig.savefig(tmp, bbox_inches="tight", format=os.path.splitext(name)[1][1:])
+        os.replace(tmp, final)
+    finally:
+        plt.close(fig)
+        if os.path.exists(tmp):
+            os.remove(tmp)
     print(f"  wrote figures/{name}")
 
 
@@ -210,7 +219,8 @@ val = pd.read_csv(os.path.join(DATA, "manufacturing_validation.csv"))
 fid = pd.read_csv(os.path.join(DATA, "fidelity_check.csv"))
 xf9 = pd.read_csv(os.path.join(DATA, "xfoil_validation.csv"))
 N_TEST = (val.design.eq("B_nominal") & val["sample"].eq("perturbed")).sum()
-rms = 0.54  # documented manufacturing sigma, % chord RMS (see METHODS.md sec 6)
+# realized mean RMS surface error of the perturbed builds, % chord (METHODS.md sec 6)
+rms = val.loc[val["sample"].eq("perturbed"), "perturbation_rms_pct"].mean()
 
 # (8) Distribution of realized worst-case L/D
 fig, ax = plt.subplots(figsize=(8.5, 5))
@@ -222,7 +232,7 @@ for name, c in [("B_nominal", C_NOM), ("B_mfg", C_MFG)]:
     ax.axvline(desg, color=c, ls="--", lw=2.2, label=f"{name} as-designed")
 ax.set_xlabel("Realized worst-case L/D under build error")
 ax.set_ylabel(f"count (out of {N_TEST} builds)")
-ax.set_title(f"Manufacturing-tolerance validation (~{rms:.2f}% chord RMS error, out-of-sample)")
+ax.set_title(f"Manufacturing-tolerance validation (~{rms:.3f}% chord RMS error, out-of-sample)")
 clean(ax); ax.legend()
 save(fig, "8_manufacturing_robustness.png")
 
@@ -310,7 +320,6 @@ def _panels(value_fn, ylabel, fname, title, logy=False):
                  .sort_values("alpha").drop_duplicates("alpha"))
             ax.plot(s.alpha, value_fn(s.NF_CL, s.NF_CD), ls, color=c, lw=1.9,
                     label=f"NeuralFoil {model}")
-        Re_exact = int(exp[exp.Re_nom_k == Re_nom].Re.iloc[0])
         s = val12[(val12.Re_nom_k == Re_nom) & (val12.model == "large")].dropna(subset=["XF_CL"])
         if not s.empty:
             s = s.sort_values("alpha")
@@ -396,7 +405,8 @@ ax.set_xlabel("Wind-tunnel $C_D$"); ax.set_ylabel("NeuralFoil $C_D$"); ax.set_ti
 clean(ax); ax.legend(fontsize=9, loc="upper left")
 fig.colorbar(sc, ax=axes.ravel().tolist(), label="log$_{10}$(Re)", fraction=0.025, pad=0.02)
 save(fig, "17_multifoil_parity.png",
-     f"NeuralFoil vs wind tunnel: {n_af} airfoils, {n_pt} clean measured points, Re 40k-500k")
+     f"NeuralFoil vs wind tunnel: {n_af} airfoils, {n_pt} clean measured points, "
+     f"Re {u17.Re.min() / 1e3:.0f}k-{u17.Re.max() / 1e3:.0f}k")
 
 # ═════════════════════════════════════════════════════════════════════════
 # 18-19: replot_with_uncertainty.py
@@ -485,7 +495,7 @@ save(fig, "20_trust_vs_performance.png",
      "confidence-error link inside the design loop")
 
 # ═════════════════════════════════════════════════════════════════════════
-# 21-23: uiuc_neuralfoil_validation.py  (22-airfoil benchmark)
+# 21-23: uiuc_neuralfoil_validation.py  (57-airfoil benchmark, 55 pass the fit gate)
 # ═════════════════════════════════════════════════════════════════════════
 from scipy import stats as _stats
 ba = pd.read_csv(os.path.join(DATA, "uiuc_validation_by_airfoil.csv")).sort_values("mean_abs_err_CD")
@@ -723,7 +733,6 @@ def _interval_panel(ax, items, title, xlabel):
             ax.plot([r.naive_ci_lo * scale, r.naive_ci_hi * scale], [y, y], color=col, lw=8, alpha=0.22, solid_capstyle="butt")
             ax.plot([r.cluster_ci_lo * scale, r.cluster_ci_hi * scale], [y, y], color=col, lw=2.2, solid_capstyle="butt")
             ax.plot(r.estimate * scale, y, "o", color=col, ms=6, zorder=5)
-            span = ax.get_xlim()
             ax.annotate(f"x{r.ci_width_ratio:.1f}", (max(r.cluster_ci_hi, r.naive_ci_hi) * scale, y),
                         xytext=(5, 0), textcoords="offset points", va="center", fontsize=7.5, color=col)
     ax.set_yticks(ypos); ax.set_yticklabels([s_[1] for s_ in items], fontsize=9)

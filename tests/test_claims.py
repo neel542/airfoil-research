@@ -73,16 +73,26 @@ def test_tripped_forced_transition():
     _close(t[t.NF_mode == "free"].err_CD.mean(), -0.19, 0.01, "tripped, free-transition CD bias")
     _close(t[t.NF_mode == "forced"].err_CD.mean(), -0.02, 0.01, "tripped, forced-transition CD bias")
     assert t[t.NF_mode == "forced"].dCL.abs().mean() < 0.6 * t[t.NF_mode == "free"].dCL.abs().mean()
-    # the 885-point subset the paper quotes: both-surface trips on the
-    # benchmark airfoils, written out so the number traces to a file
+    # the 643-point subset the paper quotes: trips on both surfaces (from the
+    # raw header positions, not the 1.0 NeuralFoil input) on the benchmark airfoils
     sub = _csv("uiuc_validation_tripped_subsets.csv").set_index(["subset", "NF_mode"])
     b = "all both-surface trips, benchmark airfoils"
-    assert int(sub.loc[(b, "free"), "n"]) == 885 and int(sub.loc[(b, "free"), "n_airfoils"]) == 15
-    _close(sub.loc[(b, "free"), "mean_err_CD"], -0.147, 0.01, "885 tripped, free-transition CD bias")
-    _close(sub.loc[(b, "forced"), "mean_err_CD"], -0.059, 0.01, "885 tripped, forced-transition CD bias")
+    assert int(sub.loc[(b, "free"), "n"]) == 643 and int(sub.loc[(b, "free"), "n_airfoils"]) == 13
+    _close(sub.loc[(b, "free"), "mean_err_CD"], -0.226, 0.01, "643 tripped, free-transition CD bias")
+    _close(sub.loc[(b, "forced"), "mean_err_CD"], -0.060, 0.01, "643 tripped, forced-transition CD bias")
+    _close(sub.loc[(b, "forced"), "mean_abs_dCL"] / sub.loc[(b, "free"), "mean_abs_dCL"], 0.67, 0.03,
+           "643 tripped, lift error falls by a third")
+    u = "upper-surface-only trips, benchmark airfoils"
+    assert int(sub.loc[(u, "free"), "n"]) == 242 and int(sub.loc[(u, "free"), "n_files"]) == 6
+    _close(sub.loc[(u, "free"), "mean_err_CD"], 0.063, 0.01, "242 aft trips, free CD bias")
+    _close(sub.loc[(u, "forced"), "mean_err_CD"], -0.055, 0.01, "242 aft trips, forced CD bias")
+    _close(sub.loc[(u, "free"), "mean_abs_err_CD"], 0.128, 0.01, "242 aft trips, free CD error")
+    _close(sub.loc[(u, "forced"), "mean_abs_err_CD"], 0.147, 0.01, "242 aft trips, forced CD error")
     # and the two tunnels' tripped sets together are the 2,629 the abstract quotes
+    a = "all tripped runs, benchmark airfoils"
+    assert int(sub.loc[(a, "free"), "n"]) == int(sub.loc[(b, "free"), "n"]) + int(sub.loc[(u, "free"), "n"])
     pr = _csv("soartech8_validation_tripped.csv")
-    assert int(sub.loc[(b, "free"), "n"]) + int(pr[pr.NF_mode == "free"].n.sum()) == 2629
+    assert int(sub.loc[(a, "free"), "n"]) + int(pr[pr.NF_mode == "free"].n.sum()) == 2629
 
 
 def test_rotor_propagation():
@@ -272,7 +282,9 @@ def test_every_data_input_is_tracked():
     for dirpath, _, names in os.walk(DATA):
         for n in names:
             rel = os.path.relpath(os.path.join(dirpath, n), ROOT)
-            if not n.startswith(".") and rel not in tracked:
+            # Volume 5 states no licence, so its files and the table made from its drag points are not shipped
+            held = rel.startswith("data/uiuc_lsat_vol5/") or rel in ("data/uiuc_vol5_coords.csv", "data/session_drag_vol5_points.csv")
+            if not n.startswith(".") and not held and rel not in tracked:
                 untracked.append(rel)
     assert not untracked, "untracked files under data/: " + ", ".join(sorted(untracked))
 
@@ -519,7 +531,10 @@ def test_stall():
     _close(b.err_CL_poststall.mean(), 0.15, 0.01, "post-stall CL error")
     _close(b.conf_prestall.mean(), 0.89, 0.02, "pre-stall confidence")
     _close(b.conf_poststall.mean(), 0.52, 0.03, "post-stall confidence")
-    _close(b.err_CM_prestall.mean(), 0.018, 0.003, "pre-stall CM error")
+    # CM only where the file carries a measured CM (Vol 1-2 lift files hold one constant per run)
+    assert int((~b.cm_valid).sum()) == 152 and int(b.err_CM_prestall.notna().sum()) == 145
+    assert b[~b.cm_valid].err_CM_prestall.isna().all()
+    _close(b.err_CM_prestall.mean(), 0.013, 0.001, "pre-stall CM error, measured-CM runs")
     _close(b.hysteresis_dCL.median(), 0.047, 0.01, "median hysteresis")
     assert b.hysteresis_dCL.quantile(0.9) > 0.4
 
@@ -648,11 +663,16 @@ def test_soartech8_trips_stall_confidence():
     _close(t[t.NF_mode == "forced"].err_CD.abs().mean(), 0.118, 0.005, "tripped forced drag error")
     _close(t[t.NF_mode == "free"].dCL.abs().mean(), 0.084, 0.003, "tripped free |dCL|")
     _close(t[t.NF_mode == "forced"].dCL.abs().mean(), 0.071, 0.003, "tripped forced |dCL|")
+    ts = _csv("soartech8_validation_tripped_subsets.csv").set_index(["subset", "NF_mode"])
+    assert int(ts.xs("free", level="NF_mode").n.sum()) == 1744, "trip-position subsets must partition the tripped points"
+    f = "upper strip at 10-31% chord"
+    _close(ts.loc[(f, "free"), "mean_abs_err_CD"], 0.16, 0.005, "Princeton forward strips, free drag error")
+    _close(ts.loc[(f, "forced"), "mean_abs_err_CD"], 0.13, 0.005, "Princeton forward strips, forced drag error")
     st = _csv("soartech8_stall_validation.csv")
     b = st[st.stall_captured & (st.Re >= 55e3)]
-    assert len(b) == 114 and b.family.nunique() == 35
+    assert len(b) == 115 and b.family.nunique() == 36
     _close(b.dCLmax.mean(), 0.11, 0.01, "Princeton mean dCLmax")
-    _close(b.dalpha_CLmax.abs().median(), 1.4, 0.2, "Princeton median |dalpha|")
+    _close(b.dalpha_CLmax.abs().median(), 1.3, 0.05, "Princeton median |dalpha|")
     s = v[(v.config == "clean") & (v.NF_mode == "free") & (v.nf == "large") & v.primary & v.fit_ok & (v.WT_CL.abs() > 0.1)]
     assert len(s) == 4216
     _close(np.corrcoef(s.NF_conf, s.err_CD.abs())[0, 1], -0.26, 0.03, "Princeton r(conf, |dCD/CD|)")
@@ -755,10 +775,11 @@ def test_fitted_error_model():
     _close(m.loc[("airfoil_10fold", "six_bin_table")].mae, 0.0794, 0.002, "six-bin table MAE")
     _close(f.spearman, 0.39, 0.03, "full model rank correlation")
     _close(f.coverage_80, 0.80, 0.03, "80th percentile coverage"); _close(f.coverage_95, 0.95, 0.02, "95th percentile coverage")
-    _close(m.loc[("train_UIUC_test_Princeton", "full")].mae, 0.0711, 0.002, "UIUC -> Princeton MAE")
-    _close(m.loc[("train_UIUC_test_Princeton", "constant")].mae, 0.0847, 0.002, "UIUC -> Princeton constant MAE")
-    _close(m.loc[("train_Princeton_test_UIUC", "full")].mae, 0.0771, 0.002, "Princeton -> UIUC MAE")
-    _close(m.loc[("train_Princeton_test_UIUC", "constant")].mae, 0.0889, 0.002, "Princeton -> UIUC constant MAE")
+    # cross-tunnel: training drops the 15 airfoils the test tunnel also measured (plan entry 6)
+    _close(m.loc[("train_UIUC_test_Princeton", "full")].mae, 0.0706, 0.0005, "UIUC -> Princeton MAE")
+    _close(m.loc[("train_UIUC_test_Princeton", "constant")].mae, 0.0827, 0.0005, "UIUC -> Princeton constant MAE")
+    _close(m.loc[("train_Princeton_test_UIUC", "full")].mae, 0.0776, 0.0005, "Princeton -> UIUC MAE")
+    _close(m.loc[("train_Princeton_test_UIUC", "constant")].mae, 0.0884, 0.0005, "Princeton -> UIUC constant MAE")
     em = json.load(open(os.path.join(DATA, "error_model_fit.json")))
     assert em["n_points"] == 8211 and em["n_airfoils"] == 94
     _close(em["beta"]["log_unconf"], 0.625, 0.03, "confidence coefficient"); _close(em["beta"]["log_Re"], -0.842, 0.03, "Re coefficient")
@@ -960,7 +981,7 @@ def test_rotor_amplification_and_loop_gain_claims_are_current():
 
 
 def test_pytest_is_a_declared_dependency():
-    """The suite is the only guard on every number in the paper, so the runner
+    """The suite is the only guard on the numbers in the paper, so the runner
     itself has to be installable from the pinned requirements. It was missing,
     which meant a clean checkout could not run the tests at all."""
     req = open(os.path.join(ROOT, "requirements.txt"), encoding="utf-8").read()
@@ -1071,8 +1092,15 @@ def test_hover_lowre():
     assert int(a.n) == 177 and int(a.n_left_out) == 6
     _close(a.mean_err_free, -0.170, 0.005, "sweep power error, free transition")
     _close(a.mae_free, 0.174, 0.005, "sweep power MAE, free transition")
-    _close(a.mean_err_tripped, 0.034, 0.005, "sweep power error, tripped")
+    _close(a.mean_err_tripped, 0.032, 0.005, "sweep power error, tripped")
     _close(a.mae_tripped, 0.098, 0.005, "sweep power MAE, tripped")
+    # every point trims in both sections; a failed trim used to become a blank
+    assert int(a.n_free) == 177 and int(a.n_tripped) == 177
+    k = s.loc[("Knight1937", "CT/sigma <= 0.10")]
+    assert int(k.n_tripped) == 28
+    _close(k.mean_err_tripped, 0.145, 0.005, "Knight and Hefner sweep power error, tripped")
+    p = _csv("hover_lowre_validation.csv")
+    assert p.CP_free.notna().all() and p.CP_tripped.notna().all()
     for e in ("Bhagwat2018", "Knight1937", "Ramasamy2015"):
         assert s.loc[(e, "CT/sigma <= 0.10")].mean_err_free < -0.09, e
 

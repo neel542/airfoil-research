@@ -69,6 +69,8 @@ What do you think causes most of the error, and what evidence from your own resu
 > - Build and tune: only the UIUC->Princeton and Princeton->UIUC splits and the 10-fold airfoil CV.
 > - Locked: NASA Langley LTPT E387 (data/ltpt_neuralfoil_validation.csv, 234 points, a third tunnel
 >   never used for fitting). It is scored once, at the end, with the chosen model fitted on both tunnels.
+>   (Superseded 16 Nov, entry 6: E387 itself is in the training data, so LTPT is the same airfoil in a
+>   third tunnel.)
 > - Error bars: resample whole airfoils (the bench). LTPT has one airfoil, so it gets a plain mean only.
 > - Tries: these three models, ridge strength fixed in advance at 1.0 on standardized inputs.
 >   No other models get added after seeing results; anything new is a new, dated plan entry.
@@ -81,10 +83,13 @@ Log every run here with the date, what changed, and the result. Failed runs stay
 | 29 Oct | Corrections A, B, C on the bench (`benchmark/drag_correction.py`) | A: Princeton 11.10 -> 9.92% (change -1.19, interval -1.59 to -0.80); UIUC 12.32 -> 11.46% (-0.86, interval -1.56 to -0.11); 10-fold 11.69 -> 10.48% | B and C fail Princeton->UIUC: their intervals include zero |
 | 29 Oct | A by Re band, cross-tunnel | Re 60k: Princeton 16.8 -> 13.2%, UIUC 21.7 -> 17.9%. Re 300k to 500k (UIUC): 9.8 -> 10.2% and 9.2 -> 10.3%, slightly worse | |
 | 29 Oct | Locked test: A fitted on both tunnels, scored once on NASA LTPT E387 | 234 points: mean 13.0 -> 12.6%, median 11.2 -> 10.2%, better on 53% of points. By pressure: 15 psi 13.4 -> 12.5%, 10 psi 12.9 -> 12.0%, 5 psi 11.1 -> 11.5%, 3 psi 19.1 -> 19.5% | One airfoil, so no interval |
+| 16 Nov | Entry 6 re-run on airfoil-disjoint splits | A: Princeton -1.21 (-1.51 to -0.91); UIUC -0.59 (-1.30 to +0.16); 10-fold unchanged | Supersedes the first two rows: A now fails the rule on the UIUC side |
 
 ## Step 7. What the result means
 Did it beat the baseline by more than the noise floor? On both tunnels? Where does it still fail?
 
+> Superseded 16 Nov (entry 6): the cross-tunnel splits were not airfoil-disjoint. On clean splits A
+> fails the rule learning on Princeton (-0.59, interval -1.30 to +0.16). The text below is kept as written.
 > Partly confirmed. The simplest correction (A: speed and lift only) beats NeuralFoil in both
 > cross-tunnel tests, with the whole interval below zero both times, so the shared bias is real
 > and does carry from one tunnel to the other. But it misses the 1-point target on the UIUC side
@@ -148,6 +153,8 @@ Against what was written down:
 
 What it means: the gate removed the harm above Re 300,000 but also removed gains in the middle bands
 (Princeton 300k, 200k to 400k in UIUC), and the cutoff sits on a band where the correction misfires.
+(Superseded 16 Nov, entry 6: on clean splits the gate is -0.98 and -0.93, both intervals below zero,
+but still 0.23 points worse than A learning on UIUC, so the rule still fails.)
 Entry 1 (correct everywhere) is the better model. Keep it as the result: about 1.2 points, 11.7 to 10.5
 percent. A smooth correction tops out near 10 percent error; the rest is scatter that needs a different
 kind of idea, not another cutoff.
@@ -213,6 +220,8 @@ Against what was written down:
 - P4 (E gains under 0.4 points beyond A; E worse than A in one direction): true. E gains 0.10 points
   beyond A in the 10-fold test (-1.31 versus -1.21). E is slightly worse than A for Princeton (-1.14
   versus -1.19) and better for UIUC (-1.18 versus -0.86).
+  (Superseded 16 Nov, entry 6: on clean splits E is better than A in both directions, so the second
+  half of P4 is false.)
 
 Erratum (31 October 2026, found while writing the paper): the "10.56 to 10.29 percent" above is the mean
 absolute LOG residual, not the paper's mean relative drag error. In the paper's own measure, removing every
@@ -298,6 +307,9 @@ Mean drag error, and the change from NeuralFoil in points (95 percent interval f
 | F (A + boundary-layer state) | 10.23% (-0.87) | 11.28% (-1.04) | 10.20% (-1.49) |
 | G (F + how fast transition moves) | 10.31% (-0.79) | 11.22% (-1.09) | 10.03% (-1.67) |
 
+(Superseded 16 Nov, entry 6: the cross-tunnel columns change on airfoil-disjoint splits. The verdict
+does not.)
+
 Against what was written down:
 - P1 (neither reaches 0.5 points beyond A): true. F gains 0.28 and G 0.46 in the 10-fold test. The expected
   range was 0.1 to 0.4, so G is above it. Both fail the success rule, which needs both cross-tunnel
@@ -309,6 +321,8 @@ Against what was written down:
 - P4 (both within-polar correlations under 0.15): false. Inside a polar, the size of the leftover error
   correlates -0.22 with the suction-side transition location and -0.17 with how fast transition moves.
   Where transition sits well forward, or is moving fast, the error is larger.
+  Correction, 2 January 2027: the second half of that sentence has the direction backwards. A correlation of
+  -0.17 means the error is larger where transition moves SLOWLY with angle. The numbers themselves stand.
 - P5 (noise under 15 percent of within-polar variance): true, about 5 percent. Two repeat runs of one model
   differ by 3.7 percent, which is a single-measurement noise of about 0.033 in log units, against a
   leftover within-polar sd of about 0.14. Measurement noise is not what is left over. (Only two model pairs
@@ -423,6 +437,8 @@ confidence_Re_BL minus confidence_Re, with the 95 percent interval from resampli
 - Learn UIUC, score Princeton: -0.081 (-0.116 to -0.048), 7.9 percent lower
 - Learn Princeton, score UIUC: -0.012 (-0.050 to +0.025), 1.3 percent lower
 - 10-fold: -0.072 (-0.099 to -0.046), 7.4 percent lower
+(Superseded 16 Nov, entry 6: on clean splits 8.5 and 2.0 percent; the learn-Princeton interval still
+reaches past zero.)
 
 Spearman correlation of predicted with actual error size, confidence_Re_BL against confidence_Re: 0.350
 against 0.229, 0.368 against 0.360, 0.388 against 0.293. The 80 percent band covers 79.8, 78.3 and 79.1
@@ -470,3 +486,102 @@ percent mean drag error, and the error model stays as published. Entries 2 to 5 
 none passed its written rule. The honest framing for the paper is one positive result (A), plus four
 recorded attempts that did not add to it. Going further needs something new: a third tunnel's data, or a
 physical model of the laminar separation bubble. Neither is a regression on this data.
+
+---
+
+## Entry 6, audit correction (written 16 November 2026, before running the fixed code)
+
+What was wrong: the two cross-tunnel splits were not airfoil-disjoint. `splits()` in
+benchmark/testbench.py trained on every point of one tunnel and scored every point of the other. 15
+airfoils were measured in both tunnels (1,611 of the 4,428 UIUC points and 1,533 of the 4,702
+Princeton points), so the training tunnel held the same airfoils it was then scored on. The 10-fold
+airfoil CV was already disjoint. The same split was copied into bl_error_bar_experiment.py and
+fit_error_model.py.
+
+The fix: in each cross-tunnel split, train only on airfoils that do not appear in the test tunnel. The
+test set is unchanged (every point of the test tunnel), so the NeuralFoil baseline does not move.
+Every script now takes its splits from `testbench.splits`.
+
+The rules are unchanged. Entry 1: a correction counts only if the vs_neuralfoil interval is entirely
+below zero in both cross-tunnel directions and the mean error does not rise in either. Entries 2 to 5
+keep their own rules as written. No threshold moves.
+
+This is not a blind prediction. A quick audit run had already shown correction A learning on Princeton
+and scoring UIUC at -0.59 points (-1.30 to +0.16) with the clean split. So I expect A to fail the
+entry-1 rule in that direction. Training on fewer points (3,169 instead of 4,702 learning on Princeton)
+may explain part of the change, so A is also trained on a random airfoil-disjoint subsample of the
+same size drawn from all airfoils, to separate the two.
+
+Earlier entries stay as written. Where this changes them, they are marked superseded below.
+
+### Entry 6 result (16 November 2026)
+
+Learning on UIUC trains on 2,817 points of 40 airfoils (was 4,428 of 55). Learning on Princeton
+trains on 3,169 points of 39 airfoils (was 4,702 of 54). Test sets, the NeuralFoil baseline and the
+10-fold CV are unchanged: every 10-fold number below matches the earlier entries exactly.
+
+Change from NeuralFoil in points, with the 95 percent interval (clean split; old split in brackets):
+
+| | Learn UIUC, score Princeton | Learn Princeton, score UIUC | 10-fold |
+|---|---|---|---|
+| A | -1.21 (-1.51 to -0.91) [was -1.19] | -0.59 (-1.30 to +0.16) [was -0.86] | -1.21 |
+| B | -1.07 (-1.41 to -0.73) [was -0.86] | -0.62 (-1.43 to +0.28) [was -0.40] | -1.25 |
+| C | -0.67 (-1.09 to -0.22) [was -0.68] | -0.69 (-1.52 to +0.20) [was -0.47] | -1.32 |
+| A below Re 150,000 only | -0.98 (-1.21 to -0.75) [was -0.82] | -0.93 (-1.30 to -0.51) [was -0.92] | -0.96 |
+| E | -1.26 (-1.58 to -0.94) [was -1.14] | -0.67 (-1.48 to +0.24) [was -1.18] | -1.31 |
+| F | -1.08 (-1.44 to -0.71) [was -0.87] | -0.65 (-1.30 to +0.13) [was -1.04] | -1.49 |
+| G | -0.95 (-1.37 to -0.52) [was -0.79] | -0.69 (-1.36 to +0.08) [was -1.09] | -1.67 |
+
+Mean drag error with A: Princeton 11.10 -> 9.89 percent, UIUC 12.32 -> 11.73 percent, 10-fold
+11.69 -> 10.48 percent.
+
+Is it the smaller training set? A was also trained on 200 random whole-airfoil subsets of the full
+Princeton set, each as big as the clean set, with shared airfoils kept or dropped at random
+(`python benchmark/drag_correction.py --size-check`). They average -0.79 points (middle 95 percent
+-1.12 to -0.20). So size explains about 0.07 of the 0.27-point drop and dropping the shared airfoils
+the other 0.20. The clean result still sits inside the spread: 17 percent of the random subsets do as
+badly. Learning on UIUC, the clean split scores -1.21 and same-size subsets -1.14, so nothing was lost
+there. The 15 shared airfoils are not a random sample, so this cannot fully separate leakage from
+losing those particular airfoils.
+
+Each rule, re-checked on the clean splits:
+- Entry 1 (A, B, C): FAILS. A's learn-Princeton, score-UIUC interval reaches +0.16. B and C fail as
+  before. Superseded: the entry 1 log line and step 7 ("the whole interval below zero both times").
+  The 1-point prediction also fails on the UIUC side (0.59).
+- Entry 1, by Re band (A): Re 60k Princeton 16.8 -> 13.0 percent (was 13.2), UIUC 40k to 60k
+  21.7 -> 18.0 (was 17.9). The fast UIUC bands get worse by more: 300k to 400k 9.8 -> 10.7 (was
+  10.2), 400k to 500k 9.2 -> 10.8 (was 10.3).
+- Entry 2 (A below Re 150,000): still FAILS its rule. Both intervals are now below zero, but the rule
+  also asked for a gain of at least 0.2 points over entry 1 in both directions. Learning on UIUC it
+  is 0.23 points worse than A (-0.98 against -1.21); learning on Princeton 0.34 better. It is the only
+  correction with both clean intervals below zero. Picking it now would be a choice made after seeing
+  this table, so it is not adopted here.
+- Entry 3: P1 to P3 use the 10-fold residuals and do not change. P4 superseded: E gains 0.10 points
+  in the 10-fold test (under 0.4, as predicted) but is now better than A in both directions (-1.26
+  against -1.21, -0.67 against -0.59), so the second half of P4 is false. The gains are under 0.1
+  points, so the conclusion stands: more flexible terms add almost nothing.
+- Entry 4 (F, G): still FAILS. Gains beyond A in the 10-fold test are unchanged (0.28 and 0.46). Both
+  are still worse than A learning on UIUC (10.02 and 10.15 percent against 9.89) and better learning
+  on Princeton, and neither has both intervals below zero.
+- Entry 5 (error bar): still FAILS. confidence_Re_BL minus confidence_Re: learn UIUC -0.087 (-0.123
+  to -0.054), 8.5 percent lower (was 7.9); learn Princeton -0.019 (-0.057 to +0.018), 2.0 percent
+  lower (was 1.3), interval still reaches past zero; 10-fold unchanged (7.4 percent). Spearman
+  0.358 against 0.225 and 0.365 against 0.360. P4: BL_Re against confidence_Re learning on
+  Princeton is now +0.036 (-0.010 to +0.081), so that interval includes zero. Post hoc full_BL minus
+  full: +0.012 (+0.001 to +0.023) and +0.024 (+0.009 to +0.041), still above zero both ways.
+- Published error model (fit_error_model.py, cross-tunnel check only, the fit itself is unchanged):
+  full against constant, learning on UIUC 0.0706 against 0.0827 (was 0.0711 against 0.0847);
+  learning on Princeton 0.0776 against 0.0884 (was 0.0771 against 0.0889).
+
+LTPT E387. This is the same airfoil in a third tunnel, not an unseen airfoil: E387 is in the training
+data (421 of 9,130 points). Step 5 called it "never used for fitting"; superseded. The model is fitted
+on all points, so the split fix does not change it: 13.0 -> 12.6 percent (12.62), better on 53
+percent of points. With E387 left out of training: 13.0 -> 12.7 percent (12.69), median 11.2 -> 10.4,
+better on 53 percent. drag_correction.py now keeps the two LTPT result files unless run with
+`--rescore`, which prints a warning.
+
+What it means: no correction meets the entry 1 rule on the clean test. Pooled with whole airfoils
+held out, A still takes 11.7 to 10.5 percent. Learned at UIUC and scored at Princeton on airfoils it
+never saw, it is worth 1.2 points with the whole interval below zero. Learned at Princeton and scored
+at UIUC, it is worth 0.6 points and the interval includes zero. "A carries from one tunnel to the
+other" holds in one direction only.

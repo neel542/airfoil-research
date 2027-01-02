@@ -10,53 +10,33 @@ optimization model can be trusted and where finalists need real CFD/wind-tunnel.
 """
 
 import os
-import subprocess
 import tempfile
 import numpy as np
 import pandas as pd
 import aerosandbox as asb
 
+from xfoil_runner import find_xfoil, run_sweep, write_dat
+
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
-XFOIL = os.path.join(OUT, ".venv", "bin", "xfoil")
-if not os.path.exists(XFOIL):
+try:
     # without this every polar comes back empty and the CSV looks like XFoil
     # failed to converge everywhere
-    raise SystemExit(f"XFoil not found at {XFOIL}. Build it first (THIRD_PARTY_XFOIL.md).")
+    XFOIL = find_xfoil()
+except FileNotFoundError as e:
+    raise SystemExit(str(e))
 RE_GRID = np.array([50e3, 100e3, 200e3, 350e3, 500e3])
 ALPHAS = np.arange(0, 8.5, 1.0)
 
 
 def run_xfoil_polar(coords, Re, alphas):
-    """True XFoil viscous polar -> DataFrame(alpha, CL, CD, CM). Empty if none
-    converge. (Headless build; PACC polar parsed directly.)"""
+    """True XFoil viscous polar -> DataFrame(alpha, CL, CD, CM, ...), one row
+    per converged angle. A sweep cut off by the 180 s timeout keeps the angles
+    it converged before the cut; any other XFoil failure is raised."""
     af = asb.Airfoil(coordinates=coords).repanel(n_points_per_side=80)
     with tempfile.TemporaryDirectory() as d:
-        with open(os.path.join(d, "af.dat"), "w") as f:
-            f.write("design\n")
-            for x, y in af.coordinates:
-                f.write(f"{x:.6f} {y:.6f}\n")
-        cmds = (["PLOP", "G F", "", "LOAD af.dat", "PANE",
-                 "OPER", f"VISC {Re:.0f}", "ITER 200",
-                 "PACC", "polar.txt", ""]
-                + [f"ALFA {a:.3f}" for a in alphas]
-                + ["PACC", "", "QUIT"])
-        try:
-            subprocess.run([XFOIL], input="\n".join(cmds) + "\n",
-                           capture_output=True, text=True, timeout=180, cwd=d)
-        except Exception:
-            return pd.DataFrame()
-        pol = os.path.join(d, "polar.txt")
-        if not os.path.exists(pol):
-            return pd.DataFrame()
-        rows = []
-        for line in open(pol):
-            p = line.split()
-            if len(p) >= 5:
-                try:
-                    rows.append((float(p[0]), float(p[1]), float(p[2]), float(p[4])))
-                except ValueError:
-                    continue
-        return pd.DataFrame(rows, columns=["alpha", "CL", "CD", "CM"])
+        write_dat(os.path.join(d, "af.dat"), af.coordinates, "design")
+        return run_sweep(d, Re, alphas, timeout=180, n_iter=200,
+                         polar="polar.txt", alpha_fmt="{:.3f}", xfoil=XFOIL)
 
 
 designs = {
@@ -82,7 +62,8 @@ for name, coords in designs.items():
                              XFoil_LD=ld_xf, NF_large_LD=ld_l, NF_xxlarge_LD=ld_x,
                              NF_confidence=float(conf[k])))
         nconv = xf.shape[0] if not xf.empty else 0
-        print(f"  {name:>10}  Re={Re/1e3:5.0f}k : XFoil converged {nconv}/{len(ALPHAS)}")
+        print(f"  {name:>10}  Re={Re/1e3:5.0f}k : XFoil converged {nconv}/{len(ALPHAS)}"
+              + ("  (sweep timed out)" if xf.attrs.get("timed_out") else ""))
 
 df = pd.DataFrame(rows)
 df["pct_err_large"] = 100 * (df.NF_large_LD - df.XFoil_LD).abs() / df.XFoil_LD

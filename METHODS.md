@@ -45,8 +45,8 @@ log-spaced (it spans a decade).
 
 **Non-convexity.** The problem is non-convex, so each design is solved from
 multiple NACA seeds (multi-start) and the best objective is kept. Families of
-designs are traced by *continuation* - warm-starting each case from the previous
-solution - which keeps the Pareto front monotonic.
+designs are traced by *continuation* - warm-starting each case from the
+previous solution.
 
 **Confidence-aware objective.** For the uncertainty-aware sweep the objective
 is g / S_LD + w_conf · mean(analysis_confidence) over the optimization grid,
@@ -98,8 +98,8 @@ and tracks these weak spots.
 it is itself a model. We therefore benchmark NeuralFoil against *measured*
 low-Re polars from the UIUC Low-Speed Airfoil Tests archive (Selig et al. 1995,
 1996; Lyon et al. 1998; Selig & McGranahan 2004), using the archive's official
-plain-text tables rather than the report PDFs. Every airfoil in Vols 1-4 with
-design geometry in the AeroSandbox database is included in its plain
+plain-text tables rather than the report PDFs. Every airfoil in Vols 1-4
+with drag data and design geometry in the AeroSandbox database is included in its plain
 configuration: 57 airfoils, 5,441 drag-run and 21,462 lift-run points,
 Re = 30k-500k, with clean and boundary-layer-tripped runs kept separate and
 files that mix several trip heights excluded (`benchmark/uiuc_lsat_parse.py`). This
@@ -116,27 +116,31 @@ conditions.
 absolute lift error 0.072 (0.066 below 5% camber, 0.113 above); drag error 12%
 mean, 8% median, degrading to 22% / 15% at Re = 60k where drag is
 over-predicted by ~13%; L/D typically 15% off and over-predicted by 15% on
-average. With transition forced at the trip, the drag under-prediction on 885
-tripped runs falls from 15% to 6% (19% to 2% on the precisely documented 2004
-runs). `analysis_confidence` is a calibrated indicator of **drag** error (32%
+average. With transition forced at the trip, the drag under-prediction on 643
+points tripped on both surfaces near the leading edge (13 airfoils) falls from
+23% to 6% (19% to 2% on the precisely documented 2004 runs). On 242 points with
+a single upper-surface trip at 25-68% chord, forcing transition moves the drag
+bias from +6% to −6% and does not lower the error. `analysis_confidence` is a calibrated indicator of **drag** error (32%
 below 0.5, 9% above 0.95; r = −0.43, same sign in every Re band; airfoil-level
 rank correlation −0.65) and carries no information about lift error (r = 0.00).
 For the E387 alone, lift is within ~5% from Re = 200k up (11% at 100k) and
 drag within ~12% (22% at 100k, the laminar-bubble regime that XFoil also
 misses). On the 298 clean lift sweeps that pass through stall, CLmax is
-over-predicted by 0.06 (~6%) and the stall angle placed within ~1.5°;
-post-stall CL error nearly doubles while confidence halves
+over-predicted by 0.06 (~5%) and the stall angle placed within ~1.5°;
+post-stall CL error nearly doubles while confidence falls from 0.89 to 0.52
 (`benchmark/uiuc_stall_validation.py`). Scripts: `benchmark/uiuc_neuralfoil_validation.py`,
 `benchmark/e387_neuralfoil_validation.py`; data `data/uiuc_*.csv`; `figures/12-17, 21-25`.
 
 **Replication in a second tunnel.** The same benchmark is run on the Princeton
 *Airfoils at Low Speeds* data set (Selig, Donovan & Fraser 1989; SoarTech 8):
 54 airfoils / 68 models, 4,702 clean and 1,744 tripped drag-polar points at
-Re = 60k-300k, parsed from the archive's `Stec8.zip` (`benchmark/soartech8_parse.py`).
+Re = 60k-300k, parsed from the archive's `Stec8.zip` (`benchmark/soartech8_parse.py`;
+the flat plate's 35 clean points have no coordinates, flap and mixed-setup blocks
+are dropped; the 135 lift files run from Re = 19k to 302k).
 That set also publishes profiler-measured coordinates of the actual models, so
 NeuralFoil is run on both the design and the as-built shape (Kulfan refit of
-each; all 68 fit to < 0.07% chord). Because the tunnel's turbulence level is
-undocumented, n_crit is swept over 5-11 (9 is best: 11.1% vs 11.3 / 13.0 /
+each; all 68 fit to < 0.07% chord). The tunnel's printed turbulence (*Airfoils at
+Low Speeds*, p. 6) rises as it slows and does not give one n_crit, so n_crit is swept over 5-11 (9 is best: 11.1% vs 11.3 / 13.0 /
 20.8%). *Results:* drag error 11% mean / 8% median, L/D 15% typical and +15%
 biased, lift 0.086 with the same +0.04-0.05 bias, i.e. the UIUC numbers
 replicate. On the 15 airfoils common to both archives, each Princeton polar is
@@ -149,8 +153,8 @@ data reduction differ. As-built deviations are 0.22% chord RMS typically (max
 0.68%); using the measured shape lowers drag error 12.8% → 11.1% and lift error
 0.091 → 0.081, and the shape change alone moves NeuralFoil's drag by 5%. The
 point-level confidence result replicates at the extremes (30% → 10%) but the
-airfoil-level rank correlation does not (−0.08, n.s.). CLmax is over-predicted
-by 0.11 on 114 lift sweeps. Script `benchmark/soartech8_neuralfoil_validation.py`; data
+airfoil-level rank correlation does not (−0.08 over the 68 models, n.s.).
+CLmax is over-predicted by 0.11 on 115 lift sweeps at Re 55k and up. Script `benchmark/soartech8_neuralfoil_validation.py`; data
 `data/soartech8_*.csv`, `data/cross_tunnel_*.csv`; `figures/26-28`.
 
 **Decomposition against XFoil.** NeuralFoil emulates XFoil, so its error
@@ -170,9 +174,11 @@ errors correlate at r = 0.95; the explicitly computed centered simple-regression
 R² is 0.895. The network's contribution is < 4% in every Re band of both
 tunnels; NeuralFoil is closer to the tunnel than XFoil on 55% of points and
 has the lower mean error in every band. Lift: 0.079 / 0.082 / 0.011. The
-confidence score correlates with |XFoil − tunnel| (r = −0.40) at least as
-strongly as with |NeuralFoil − XFoil| (−0.33) or |NeuralFoil − tunnel|
-(−0.33): it flags where XFoil's solution is ill-conditioned, which is also
+confidence score correlates with |XFoil − tunnel| (r = −0.40 on attached-flow
+points) and with |NeuralFoil − XFoil| (−0.33); the two cannot be told apart,
+and by rank it follows the second more closely (−0.41 against −0.21,
+`benchmark/session_review_checks.py`). It flags where XFoil's solution is
+ill-conditioned, which is also
 where XFoil's physics is wrong. Data `data/xfoil_decomposition*.csv`;
 `figures/29`.
 
@@ -181,12 +187,12 @@ at one Re and are not independent; the independent unit is the airfoil (55
 UIUC, 54 Princeton, 94 distinct; 667 clean polars). Every headline statistic
 is given a 95% interval from a cluster bootstrap that resamples airfoils with
 all their points (B = 2,000, seed 0), alongside the naive point bootstrap
-(`benchmark/clustered_statistics.py`). Clustered intervals are 2-5× wider; all headline
+(`benchmark/clustered_statistics.py`). Clustered intervals are 1.3-5× wider; all headline
 results survive (e.g. mean drag error 12.3% [11.3, 13.4] UIUC, 11.1% [10.3,
 12.0] Princeton; L/D bias +15% [12, 18] in both; r(conf, |ΔCD/CD|) −0.43
-[−0.50, −0.35] and −0.27 [−0.33, −0.20]; r(conf, |ΔCL|) includes zero in
+[−0.50, −0.35] and −0.26 [−0.33, −0.20]; r(conf, |ΔCL|) includes zero in
 both), except the airfoil-level rank correlation (−0.65 [−0.80, −0.46] UIUC;
-−0.10 [−0.32, 0.15] Princeton). Decomposing the confidence-drag correlation
+−0.10 [−0.34, 0.14] Princeton). Decomposing the confidence-drag correlation
 into between-airfoil, within-airfoil and within-polar parts shows why: in
 the UIUC set 26% of the confidence variance is between airfoils and the
 between-airfoil r is −0.69; in the Princeton set only 7% is, the
@@ -202,7 +208,8 @@ attached-flow clean points of both tunnels. Coefficients (log scale): +0.625,
 out-of-sample only: 10-fold CV with whole airfoils held out (MAE 0.074 vs
 0.087 constant vs 0.079 six-bin table; Spearman 0.39; 80th/95th percentile
 Gamma bands cover 80%/95% of held-out points) and cross-tunnel transfer
-(UIUC→Princeton 0.071 vs 0.085 constant; Princeton→UIUC 0.077 vs 0.089).
+(UIUC→Princeton 0.071 vs 0.083 constant; Princeton→UIUC 0.078 vs 0.088; training
+drops the 15 airfoils the test tunnel also measured).
 Held-out calibration by decile runs from predicted 5.7% / actual 6.9% to
 predicted 29.2% / actual 28.7%. Coefficients and worked examples in
 `data/error_model_fit.json`; `data/error_model.json` points to it;
@@ -231,7 +238,7 @@ through a weight-closure loop. Section lift and drag come from NeuralFoil on a
 fixed (α, Re) table (141 × 45, linear interpolation), so the nominal and
 perturbed runs differ only by the perturbation. Each annulus solves
 blade-element thrust against momentum thrust 4πρv<sub>i</sub>²Fr dr with
-Prandtl tip and root loss, by Brent root-find on v<sub>i</sub>; collective is
+Prandtl tip and root loss, by Brent root-find on the inflow angle φ; collective is
 then trimmed to a target thrust. Induced and profile power are separated by
 splitting the in-plane force into its C<sub>L</sub> sin φ and C<sub>D</sub> cos φ
 parts. Design point: 4 rotors, R = 0.50 m, 2 blades, chord 99→71 mm, linear
@@ -266,12 +273,12 @@ inboard), on 24 elements, with the section looked up in NeuralFoil on a
 zero at every measured RPM, and reduced to propeller-convention
 C<sub>T</sub> = T/(ρn²D⁴) and C<sub>P</sub> = P/(ρn³D⁵). Nothing is tuned.
 Errors are reported inside a window Re<sub>0.75</sub> ≥ 40k, below which
-NeuralFoil's SDA1075 polar stalls early (C<sub>L,max</sub> 0.78 at Re 40k
+NeuralFoil's SDA1075 polar stalls early (C<sub>L,max</sub> 0.80 at Re 40k
 against 1.26 at 60k) in a regime the benchmark does not cover. Inside the
 window, over 87 points on the seven 9 in propellers: thrust bias +0.5%, mean
 absolute error 8.7%; power bias +3.8%, mean absolute error 12.7%; the two
 families miss in opposite directions (DA4002 +1 to −20% thrust, DA4022 +5 to
-+12%), the drawn and built DA4002 geometries differ by 3% in thrust, and the
++12%), the drawn and built DA4002 9x6.75 geometries differ by 4% in thrust, and the
 solver over-predicts the thrust gain from an added blade by 3-4% (measured
 ×1.35 and ×1.21 for 2→3→4 blades at 4,900 rpm, predicted ×1.41 and ×1.25). No
 propeller reaches the design rotor's Re 118k–475k, and these propellers are
@@ -291,7 +298,7 @@ propellers of 6.75 in pitch and steeper, and is reported per point as
 drives a 38° root through the solver. `rotor/validate_bemt.py --xfoil` repeats the whole test with the section table
 filled by XFoil (n_crit 9, free transition) on the same Kulfan geometry, 69
 angles from −10° to 24° × 36 Reynolds rows from 15k to 300k, rows with under
-40% convergence dropped. Inside the window the 9 in results shift by 0.1–1.0
+40% convergence dropped. Inside the window the 9 in results shift by 0.1–0.9
 points (thrust bias +0.5→+0.4%, power bias +3.8→+4.7%, mean absolute 8.7→9.0
 and 12.7→13.7%), and point by point the two section models differ on thrust
 by a median 1.2%, so the residual is not the network's emulation of XFoil.
@@ -311,7 +318,7 @@ C<sub>P</sub> × 4/π⁴), and profile power for a uniform C<sub>d0</sub> with t
 inflow neglected is taken as C<sub>d0</sub> · N<sub>b</sub>/(2π) ∫ (c/R) x³ dx
 over the measured chord from r/R = 0.30, which reduces to σC<sub>d0</sub>/8 for
 a constant chord from hub to tip; σ counted over the blade alone understates it
-by 22–27%. Route one reads C<sub>d0</sub> off each point as if all power were
+by 23–25%. Route one reads C<sub>d0</sub> off each point as if all power were
 profile, then again with the ideal induced power C<sub>T</sub><sup>1.5</sup>/√2
 removed, which is a model-free upper bound because induced power cannot fall
 below it. Route two takes the SDA1075 zero-lift drag at each point's
@@ -350,8 +357,8 @@ Results in section 3.5 of PAPER.md; data
 
 Pinned dependencies in `requirements.txt`; fixed RNG seeds for all perturbation
 ensembles and bootstraps; every study writes its data to CSV before plotting;
-`tests/test_claims.py` pins every number quoted in PAPER.md, README.md and this
-file to the data files (25 tests). The config-driven
+`tests/test_claims.py` checks the headline numbers in PAPER.md and README.md
+against the data files. The config-driven
 tool (`design/airfoil_designer.py` + `configs/*.yaml`) reproduces any mission design
 from a single spec.
 
@@ -359,7 +366,9 @@ from a single spec.
 
 `benchmark/testbench.py` fixes the points (the 9,130 matched points of
 `data/xfoil_decomposition.csv`), the three splits (UIUC to Princeton, Princeton
-to UIUC, 10-fold by airfoil with seed 0 and shared airfoils in one fold) and the
+to UIUC, 10-fold by airfoil with seed 0 and shared airfoils in one fold; every split is
+airfoil-disjoint, so the cross-tunnel splits train only on airfoils the test tunnel
+did not measure, a fix made on 16 Nov 2026, plan entry 6) and the
 score (mean |CD_pred - CD_tunnel| / CD_tunnel, 95% interval from 2,000 resamples
 of whole airfoils, improvement over NeuralFoil scored on the same resamples). A
 candidate is a function of (train, test) and sees only the training part. The
@@ -369,8 +378,8 @@ Corrections multiply NeuralFoil's drag by exp(f), with f a ridge regression
 (penalty 1.0 on standardized inputs, fixed in advance) of log(CD_tunnel /
 CD_NeuralFoil) on features known at prediction time: log10(Re / 1e5), the
 NeuralFoil lift, its square and their product (A); plus camber and thickness
-(B); plus confidence (C); plus lift cubed, log Re squared and two cross terms
-(E); plus NeuralFoil's own boundary-layer state (F, G). That state comes from
+(B); plus confidence (C); A plus lift cubed, log Re squared and two cross
+terms (E); and A plus NeuralFoil's own boundary-layer state (F, G). That state comes from
 re-running NeuralFoil (large, n_crit 9, free transition) at the validation
 geometries and checking that the drag reproduces the stored value to 1e-6:
 transition location on each surface, the trailing-edge shape factor and

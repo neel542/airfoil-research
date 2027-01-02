@@ -149,6 +149,14 @@ def trip_locations(label):
     return xu, xl
 
 
+def _is_number(tok):
+    try:
+        float(tok)
+        return True
+    except ValueError:
+        return False
+
+
 def parse_all_pd(path):
     lines = [CONTROL.sub("", ln) for ln in open(path, errors="replace")]
     rows, i, nblocks = [], 0, 0
@@ -165,6 +173,13 @@ def parse_all_pd(path):
             Re = int(round(float(lines[i].split()[0])))
             n = int(lines[i + 1].split()[0])
             pts = [[float(v) for v in lines[i + 2 + k].split()[:3]] for k in range(n)]
+            # Row-count check: every declared row must hold (CL, CD, alpha),
+            # and the line after the last one must not be a data row, else
+            # the declared count is short and rows would be silently lost.
+            nxt = lines[i + 2 + n].split() if i + 2 + n < len(lines) else []
+            if any(len(p) != 3 for p in pts) or len(nxt) >= 3 and _is_number(nxt[0]):
+                raise ValueError(f"ALL.PD block {label!r} Re {Re}: declared {n} rows, "
+                                 f"file layout disagrees")
             blocks.append((Re, pts))
             i += 2 + n
         m = re.match(r"Data file name\s+(\S*)", lines[i])
@@ -277,10 +292,33 @@ if __name__ == "__main__":
     dc.to_csv(os.path.join(DATA, "soartech8_design_coords.csv"), index=False)
 
     lift = parse_lift_files()
-    lift = lift.merge(geo[["model", "dap_name", "cor_name"]], on="model", how="left")
+    # Lift labels sometimes drop the model letter ("FX63-137" for the
+    # FX63-137A and FX63-137B drag models). Such a label is matched to its
+    # family only when every model of that family has the same geometry
+    # source (no measured block, one design file), so the choice of model
+    # cannot change the shape NeuralFoil sees. geom_model names the drag
+    # model whose geometry the lift file is run on.
+    gm = {}
+    for key in sorted(lift.model.unique()):
+        if key in set(geo.model):
+            gm[key] = key
+            continue
+        cand = geo[geo.family == family(key)]
+        shapes = set(zip(cand.dap_name, cand.cor_name))
+        if len(cand) and len(shapes) == 1 and next(iter(shapes))[0] == "":
+            gm[key] = cand.model.min()
+            print(f"  lift label {key!r}: no drag model of that name; using the design "
+                  f"geometry shared by {sorted(cand.model)} ({next(iter(shapes))[1]}.COR)")
+        else:
+            gm[key] = ""
+            print(f"  lift label {key!r}: no unambiguous geometry, left without one")
+    lift["geom_model"] = lift.model.map(gm)
+    lift = lift.merge(geo[["model", "dap_name", "cor_name"]].rename(columns={"model": "geom_model"}),
+                      on="geom_model", how="left")
     lift.to_csv(os.path.join(DATA, "soartech8_experimental_lift.csv"), index=False)
     print(f"\nlift files: {lift.file.nunique()} files, {len(lift)} points, "
-          f"{lift.model.nunique()} models, Re {lift.Re.min()}-{lift.Re.max()}")
+          f"{lift.model.nunique()} models, {lift.family.nunique()} families, "
+          f"Re {lift.Re.min()}-{lift.Re.max()} ({int((lift.Re < 55e3).sum())} points below 55k)")
     print(lift.groupby("config").agg(points=("CL", "size"), files=("file", "nunique")))
     print("\nwrote data/soartech8_experimental.csv, soartech8_experimental_lift.csv, "
           "soartech8_measured_coords.csv, soartech8_design_coords.csv")

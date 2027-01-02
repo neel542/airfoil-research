@@ -74,6 +74,7 @@ import numpy as np
 import pandas as pd
 
 import aerosandbox as asb
+import nf_grid
 import rotor_uncertainty as ru
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
@@ -193,6 +194,21 @@ def profile_integral(cd, x):
     return 0.5 * np.trapz(cd * x ** 3, x)
 
 
+def have_xfoil(xd):
+    """True if the XFoil binary the benchmark's runner uses is there. Works
+    with either version of benchmark/xfoil_decomposition.py: the one that
+    carries the path as xd.XFOIL, and the one that finds it through
+    benchmark/xfoil_runner.find_xfoil."""
+    if hasattr(xd, "XFOIL"):
+        return os.path.exists(xd.XFOIL)
+    from xfoil_runner import find_xfoil
+    try:
+        find_xfoil()
+        return True
+    except FileNotFoundError:
+        return False
+
+
 def xfoil_cd0(airfoil, Res):
     """XFoil zero-incidence drag, free transition at n_crit 9, on a Re grid.
     Points that do not converge come back NaN."""
@@ -200,7 +216,8 @@ def xfoil_cd0(airfoil, Res):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "benchmark"))
     import xfoil_decomposition as xd
 
-    if not os.path.exists(xd.XFOIL):
+    if not have_xfoil(xd):
+        print(f"  XFoil not found: the XFoil column for {airfoil} is left blank")
         return np.full(len(Res), np.nan)
     coords = asb.Airfoil(airfoil).repanel(n_points_per_side=80).coordinates
     jobs = [(f"{Re:.0f}", coords, float(Re), np.array([0.0])) for Re in Res]
@@ -212,8 +229,6 @@ def xfoil_cd0(airfoil, Res):
 def zero_thrust(d):
     z = d[(d.collective_deg.abs() < 1e-9)].copy()
     z["measured"] = ~z.note.str.contains("Extrapolated|Questionable", case=False)
-    # momentum theory's least induced power at the small residual thrust
-    z["CP_sigma_induced_min"] = np.sign(z.CT) * np.abs(z.CT) ** 1.5 / np.sqrt(2) / z.sigma
     x = np.linspace(0.0, 1.0, 401)
     xf_grid = np.geomspace(15e3, 600e3, 24)
     xf = {a: xfoil_cd0(a, xf_grid) for a in z.airfoil.unique()}
@@ -248,17 +263,41 @@ class Section(ru.Section):
         self.af = asb.Airfoil(name)
         self.alphas = np.linspace(-10, 20, 121)
         self.Res = np.geomspace(15e3, 700e3, 40)
-        A, Rg = np.meshgrid(self.alphas, self.Res, indexing="ij")
-        aero = self.af.get_aero_from_neuralfoil(alpha=A.ravel(), Re=Rg.ravel(),
-                                                model_size=MODEL, **nf_kw)
-        from scipy.interpolate import RegularGridInterpolator as RGI
-        grid, kw = (self.alphas, self.Res), dict(bounds_error=False, fill_value=None)
-        self._CL = RGI(grid, aero["CL"].reshape(A.shape), **kw)
-        self._CD = RGI(grid, np.maximum(aero["CD"], 1e-4).reshape(A.shape), **kw)
-        self._conf = RGI(grid, np.clip(aero["analysis_confidence"], 0, 1).reshape(A.shape), **kw)
+        self._CL, self._CD, self._conf = nf_grid.interpolators(self.af, self.alphas, self.Res,
+                                                               MODEL, **nf_kw)
 
 
 SWEEP_SECTIONS = [("free", {}), ("tripped", dict(xtr_upper=0.05, xtr_lower=0.05))]
+TRIM_LO, TRIM_HI, TRIM_STEP = -6.0, 30.0, 1.0      # collective scan, degrees
+
+
+def trim(rot, thrust, lo=TRIM_LO, hi=TRIM_HI, step=TRIM_STEP):
+    """Collective that gives the measured thrust, at the lowest collective
+    that does.
+
+    A plain brentq on [lo, hi] needs the thrust error to change sign between
+    the ends. The tripped NACA 0015 section stalls near 20 degrees, so at 30
+    degrees its thrust has fallen back below the target and the bracket holds
+    no sign change even though a root sits near 10 degrees. This scans up
+    from lo in steps of `step` degrees for the first sign change, the same
+    rule Rotor.solve uses for the inflow, then refines it with brentq.
+    Raises ValueError with the reason when there is no root in [lo, hi]."""
+    from scipy.optimize import brentq
+    f = lambda c: rot.solve(np.deg2rad(c))[0]["T"] - thrust
+    a, fa = lo, f(lo)
+    if fa > 0:
+        raise ValueError(f"thrust at {lo:+.0f} deg is already above the target")
+    peak = (fa, lo)
+    while a < hi:
+        b = min(a + step, hi)
+        fb = f(b)
+        if fb > 0:
+            c = brentq(f, a, b, xtol=1e-6)
+            return rot.solve(np.deg2rad(c))
+        peak = max(peak, (fb, b))
+        a = b
+    raise ValueError(f"thrust never reaches the target between {lo:+.0f} and {hi:+.0f} deg "
+                     f"(closest {thrust + peak[0]:.3g} N of {thrust:.3g} N at {peak[1]:+.0f} deg)")
 
 
 def _rotor(r, section):
@@ -279,16 +318,19 @@ def sweep(d):
     pts = d[(d.CT > 1e-5) & (d.M_tip <= MACH_MAX)
             & ~d.note.str.contains("Extrapolated|Questionable", case=False)].copy()
     sections = {(a, lab): Section(a, **kw) for a in pts.airfoil.unique() for lab, kw in SWEEP_SECTIONS}
-    out = []
+    out, failed = [], []
     for i, r in pts.iterrows():
         row = r.to_dict()
         for lab, _ in SWEEP_SECTIONS:
             rot, T, v_tip = _rotor(r, sections[(r.airfoil, lab)])
+            row[f"fail_{lab}"] = ""
             try:
-                o, _ = rot.trim(T, lo=-6.0, hi=30.0)
+                o, _ = trim(rot, T)
             except (ValueError, RuntimeError) as e:
+                # kept in the table with the reason, counted and printed below
                 row[f"CP_{lab}"] = np.nan
-                row[f"err_{lab}"] = f"{type(e).__name__}"
+                row[f"fail_{lab}"] = f"{type(e).__name__}: {e}"
+                failed.append((lab, r.experiment, int(r.n_blades), r.CT_sigma, row[f"fail_{lab}"]))
                 continue
             cp = o["P"] / (ru.RHO * np.pi * r.R_m ** 2 * v_tip ** 3)
             row[f"CP_{lab}"] = cp
@@ -298,6 +340,10 @@ def sweep(d):
             row[f"n_multiroot_{lab}"] = o["n_multiroot"]
         out.append(row)
     ru.NU = 1.46e-5
+    print(f"\nPart 3 trim: {len(failed)} of {len(pts) * len(SWEEP_SECTIONS)} point-section "
+          f"trims found no collective; their CP is left blank and the reason is in fail_*")
+    for lab, exp, nb, cts, why in failed:
+        print(f"  {lab:8s} {exp:13s} {nb} blades  CT/sigma {cts:.3f}  {why}")
     return pd.DataFrame(out)
 
 
@@ -359,7 +405,7 @@ def swirl(p):
     out = []
     for _, r in q.iterrows():
         rot, T, v_tip = _rotor(r, sections[r.airfoil])
-        o, e = rot.trim(T, lo=-6.0, hi=30.0)
+        o, e = trim(rot, T)
         F = np.array([rot._tip_loss(i, np.deg2rad(phi)) for i, phi in enumerate(e.phi_deg)])
         dm = 2 * np.pi * ru.RHO * e.r * e.dr * e.vi * F
         v_theta = e.dQ / (dm * e.r)

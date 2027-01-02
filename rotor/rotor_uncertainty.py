@@ -62,11 +62,10 @@ warnings.filterwarnings("ignore")
 
 import numpy as np
 import pandas as pd
-from scipy.interpolate import RegularGridInterpolator
 from scipy.optimize import brentq
-from scipy.stats import gamma as gamma_dist
 
 import aerosandbox as asb
+import nf_grid
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
 DATA = os.path.join(OUT, "data")
@@ -110,16 +109,7 @@ class Section:
         # airspeed runs its root well past 20 degrees and its tip below Re 30,000
         self.alphas = np.linspace(*alpha_range, n_alpha)
         self.Res = np.geomspace(*Re_range, n_Re)
-        A, R = np.meshgrid(self.alphas, self.Res, indexing="ij")
-        aero = self.af.get_aero_from_neuralfoil(
-            alpha=A.ravel(), Re=R.ravel(), model_size=MODEL)
-        shape = A.shape
-        grid = (self.alphas, self.Res)
-        kw = dict(bounds_error=False, fill_value=None)      # linear extrapolation
-        self._CL = RegularGridInterpolator(grid, aero["CL"].reshape(shape), **kw)
-        self._CD = RegularGridInterpolator(grid, np.maximum(aero["CD"], 1e-4).reshape(shape), **kw)
-        self._conf = RegularGridInterpolator(
-            grid, np.clip(aero["analysis_confidence"], 0, 1).reshape(shape), **kw)
+        self._CL, self._CD, self._conf = nf_grid.interpolators(self.af, self.alphas, self.Res, MODEL)
 
     def __call__(self, alpha, Re):
         pts = np.column_stack([np.atleast_1d(alpha), np.atleast_1d(Re)])
@@ -293,6 +283,17 @@ class Rotor:
 # ═════════════════════════════════════════════════════════════════════════
 # The measured drag error, as a sampler
 # ═════════════════════════════════════════════════════════════════════════
+def cd_scale_from_error(e):
+    """Drag scale 1 / (1 + e) for a relative drag error e, CD_model / CD_true - 1.
+    e at or below -1 would mean a true drag that is infinite or negative, so
+    it stops with an error instead of returning a meaningless scale."""
+    e = np.asarray(e, float)
+    if np.any(e <= -1.0):
+        raise ValueError(f"relative drag error {float(np.min(e)):.4f} is at or below -1; "
+                         "1 / (1 + e) has no meaning there")
+    return 1.0 / (1.0 + e)
+
+
 class DragError:
     """Draws relative drag errors from this repository's fitted Gamma model.
 
@@ -463,7 +464,7 @@ def monte_carlo(rotor, nominal, stations, err, n=N_DRAWS, seed=SEED):
             rng = np.random.default_rng(seed)
             e = err.draw(mu, stations.Re.values, n, rng, signed=signed, correlated=correlated)
             for k in range(n):
-                cd_scale = 1.0 / (1.0 + e[k])
+                cd_scale = cd_scale_from_error(e[k])
                 o, _ = rotor.trim(THRUST_PER_ROTOR, cd_scale=cd_scale)
                 rows.append(dict(case=f"{'correlated' if correlated else 'independent'}"
                                       f"_{'signed' if signed else 'symmetric'}",
@@ -605,7 +606,6 @@ def figures(rotor, nominal, stations, mc, closure_tbl, mu, ff=None):
     for _, r in t.iterrows():
         if r.label == "model":
             continue
-        up = r.m_total_kg > base
         ax.annotate(f"{r.label}\n{1000 * (r.m_total_kg - base):+,.0f} g",
                     (r.e_pct, r.m_total_kg), textcoords="offset points",
                     xytext=(14 if r.e_pct < 0 else -14, 0),
@@ -767,6 +767,16 @@ def main(explore=False, from_cache=False):
     if from_cache and os.path.exists(cache):
         print("\nMonte Carlo: reusing data/rotor_propagation.csv")
         mc = pd.read_csv(cache)
+        # the cache holds no record of the rotor it came from, so check it
+        # against this one: four cases of N_DRAWS, and the nominal power it
+        # was measured against equal to the nominal power here. A change to
+        # DESIGN, THRUST_PER_ROTOR, the section or the solver moves that power.
+        if len(mc) != 4 * N_DRAWS or not np.isclose(mc.P_model.iloc[0], nom["P"],
+                                                     rtol=1e-9, atol=0):
+            raise SystemExit(
+                f"data/rotor_propagation.csv does not match this rotor: {len(mc)} rows "
+                f"(expected {4 * N_DRAWS}), nominal power {mc.P_model.iloc[0]:.6f} W in the "
+                f"cache against {nom['P']:.6f} W now. Run without --from-cache.")
     else:
         print("\nMonte Carlo, four cases, "
               f"{N_DRAWS} draws each ({4 * N_DRAWS} rotor trims) ...")
@@ -798,10 +808,10 @@ def main(explore=False, from_cache=False):
         e = float(cs.quantile(q))
         # the same drag error at the design mass, so the closure loop's own
         # contribution can be separated from the direct profile-power effect
-        o_fix, _ = rotor.trim(THRUST_PER_ROTOR, cd_scale=1.0 / (1.0 + e))
+        o_fix, _ = rotor.trim(THRUST_PER_ROTOR, cd_scale=cd_scale_from_error(e))
         rows.append(dict(label=lab, e_pct=100 * e,
                          d_power_pct_fixed_mass=100 * (nom["P"] - o_fix["P"]) / o_fix["P"],
-                         **closure(rotor, 1.0 / (1.0 + e))))
+                         **closure(rotor, cd_scale_from_error(e))))
     tbl = pd.DataFrame(rows)
     base = tbl[tbl.label == "model"].iloc[0]
     tbl["d_mass_g"] = 1000 * (base.m_total_kg - tbl.m_total_kg)
@@ -900,7 +910,6 @@ class ForwardFlight:
 
     def _integrate(self, V, collective, lam_i, tau, cd_scale):
         r, R, om = self.r, self.r.R, self.r.omega
-        mu_x = V * np.cos(tau) / (om * R)
         mu_z = V * np.sin(tau) / (om * R)              # through the disk, adds to inflow
         lam = mu_z + lam_i
         u_p = lam * om * R                            # uniform, positive downward
@@ -980,7 +989,6 @@ class ForwardFlight:
 # turns negative, which is the model telling you it has left its range. The
 # sweep therefore stops at 20 m/s, which is a realistic cruise for this
 # aircraft anyway.
-MU_LIMIT = 0.20
 
 
 def forward_flight_sweep(rotor, weight_N,
@@ -991,7 +999,7 @@ def forward_flight_sweep(rotor, weight_N,
     for V in speeds:
         ff = ForwardFlight(rotor, weight_N)
         base = ff.trim(V)
-        hi = ff.trim(V, cd_scale=1.0 / (1.0 + e_test))
+        hi = ff.trim(V, cd_scale=cd_scale_from_error(e_test))
         rows.append(dict(
             **{k: base[k] for k in ["V", "mu", "tilt_deg", "reverse_flow_frac",
                                     "collective_deg", "P_induced", "P_profile",

@@ -31,7 +31,6 @@ Outputs : data/xfoil_decomposition.csv             every clean point, three-way
 """
 
 import os
-import subprocess
 import tempfile
 import warnings
 from multiprocessing import Pool
@@ -39,11 +38,12 @@ from multiprocessing import Pool
 import numpy as np
 import pandas as pd
 
+from xfoil_runner import find_xfoil, run_sweep, write_dat
+
 warnings.filterwarnings("ignore")
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this script lives one folder down)
 DATA = os.path.join(OUT, "data")
-XFOIL = os.path.join(OUT, ".venv", "bin", "xfoil")
 N_CRIT = 9
 N_PROC = max(1, min(8, (os.cpu_count() or 2) - 2))
 RE_ORDER = ["40-60k", "60k", "100k", "150k", "200k", "300-400k", "300k", "400-500k"]
@@ -54,33 +54,13 @@ CONF_BINS = [0, 0.5, 0.7, 0.8, 0.9, 0.95, 1.0000001]
 # XFoil driver (one fresh process per sweep, one temp dir per polar)
 # ─────────────────────────────────────────────────────────────────────────────
 def _sweep(d, Re, alphas, tag):
-    pol = f"polar_{tag}.txt"
-    cmds = (["PLOP", "G F", "",
-             "LOAD af.dat", "PANE",
-             "OPER", f"VISC {Re:.0f}", "ITER 300",
-             "VPAR", f"N {N_CRIT}", "",
-             "PACC", pol, ""]
-            + [f"ALFA {a:.3f}" for a in alphas]
-            + ["PACC", "", "QUIT"])
-    try:
-        subprocess.run([XFOIL], input="\n".join(cmds) + "\n",
-                       capture_output=True, text=True, timeout=900, cwd=d)
-    except subprocess.TimeoutExpired:
-        pass   # a hung sweep is non-convergence; a missing binary is not
-    rows = []
-    path = os.path.join(d, pol)
-    if os.path.exists(path):
-        for line in open(path):
-            p = line.split()
-            if len(p) >= 5:
-                try:
-                    # cols 5 and 6 are Top_Xtr and Bot_Xtr, where transition
-                    # happens on each surface, so the length of the laminar run
-                    xtr = (float(p[5]), float(p[6])) if len(p) >= 7 else (np.nan, np.nan)
-                    rows.append((float(p[0]), float(p[1]), float(p[2])) + xtr)
-                except ValueError:
-                    pass
-    return rows
+    # Shared runner: a timeout keeps the converged rows, a missing binary raises.
+    # Top_Xtr and Bot_Xtr are where transition happens on each surface, so the
+    # length of the laminar run.
+    pol = run_sweep(d, Re, alphas, timeout=900, n_iter=300, n_crit=N_CRIT,
+                    polar=f"polar_{tag}.txt", alpha_fmt="{:.3f}")
+    return list(pol[["alpha", "CL", "CD", "Top_Xtr", "Bot_Xtr"]]
+                .itertuples(index=False, name=None))
 
 
 def run_polar(job):
@@ -94,10 +74,7 @@ def run_polar(job):
     down = np.unique(np.round(np.concatenate([np.arange(-0.5, alphas.min() - 0.25, -0.5),
                                               alphas[alphas < 0]]), 3))[::-1]
     with tempfile.TemporaryDirectory() as d:
-        with open(os.path.join(d, "af.dat"), "w") as f:
-            f.write("kulfan\n")
-            for x, y in coords:
-                f.write(f"{x:.6f} {y:.6f}\n")
+        write_dat(os.path.join(d, "af.dat"), coords, "kulfan")
         rows = _sweep(d, Re, up, "up")
         if len(down):
             rows += _sweep(d, Re, down, "down")
@@ -194,9 +171,10 @@ def summarise(d):
 
 
 def main():
-    if not os.path.exists(XFOIL):
-        raise SystemExit(f"XFoil not found at {XFOIL}. Build it first (THIRD_PARTY_XFOIL.md), "
-                         "or use --recompute to rebuild the summaries from the cached table.")
+    try:
+        find_xfoil()
+    except FileNotFoundError as e:
+        raise SystemExit(f"{e} Or use --recompute to rebuild the summaries from the cached table.")
     pts, geoms = load_points()
     print(f"{len(pts)} clean points, {pts.polar.nunique()} polars, {len(geoms)} geometries; "
           f"XFoil on {N_PROC} processes")

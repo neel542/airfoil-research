@@ -40,7 +40,7 @@ MIN_POINTS = 3
 def main():
     d = pd.read_csv(os.path.join(DATA, "soartech8_experimental.csv"))
     clean = d[d.config == "clean"]
-    rows = []
+    rows, all_rel = [], []
     for rep, orig in REPEATS.items():
         A, B = clean[clean.model == orig], clean[clean.model == rep]
         if A.empty or B.empty:
@@ -61,6 +61,7 @@ def main():
                 cl_b = np.interp(m.alpha, y.alpha, y.CL)
                 dcd = m.CD.to_numpy() - cd_b
                 rel = dcd / cd_b
+                all_rel.append(np.abs(rel))
                 rows.append(dict(model=orig, repeat=rep, Re_run1=int(re_a), Re_run2=int(re_b),
                                  n=len(m), alpha_min=lo, alpha_max=hi,
                                  CD_mean=float(m.CD.mean()),
@@ -76,7 +77,7 @@ def main():
         CD_mean=float(np.average(r.CD_mean, weights=r.n)),
         mean_abs_dCD_counts=float(np.average(r.mean_abs_dCD_counts, weights=r.n)),
         mean_abs_errCD=float(np.average(r.mean_abs_errCD, weights=r.n)),
-        median_abs_errCD=float(np.average(r.median_abs_errCD, weights=r.n)),
+        median_abs_errCD=float(np.median(np.concatenate(all_rel))),   # one median over every matched point
         bias_errCD=float(np.average(r.bias_errCD, weights=r.n)),
         mean_abs_dCL=float(np.average(r.mean_abs_dCL, weights=r.n)))])
     out = pd.concat([r, pooled], ignore_index=True)
