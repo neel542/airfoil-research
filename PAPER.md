@@ -369,7 +369,7 @@ in the training data (421 of the 9,130 points).
 Every attempt was written into a plan file before it ran. Each entry names the
 data it may touch, gives a number for the prediction, and says what result
 would count as failure. Each was committed to the project repository before
-anything was computed (commits 21d241a, 0e0d6cd, 62ba589, e2456b9 and be6c153),
+anything was computed (commits e5543d4, 3fdada9, 3b5e7d1, 19b77c2 and a099ad8),
 so the history shows the order. Results go into the same file, misses
 included.
 
