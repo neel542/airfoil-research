@@ -72,13 +72,13 @@ def measure(alpha, cl):
     up_cl = np.interp(w, ua, uc)
     return dict(stall=stall, clmax=top, slope=a, gap=gap.max(), stuck=bool((gap > 0.15).any()), at=w,
                 f_up=attached(w, up_cl, a, -b / a), f_back=attached(w, up_cl - gap.max(), a, -b / a),
-                f_stall=attached(stall, top, a, -b / a),
-                f_after=attached(stall + 1, np.interp(stall + 1, ua, uc), a, -b / a),
                 loss=1 - np.interp(stall + 1, ua, uc) / top)
 
 
 def suction_peak(xfoil, coords, cl=1.0):
-    """Highest -Cp on the top surface within 10% chord, without friction. Also how far back half of it is gone."""
+    """Highest -Cp on the top surface within 10% chord, without friction, on a smooth fit of the shape: raw points can be too
+    rough for XFoil, which then gives a false spike (85.7 on SD5060, where 3.0 is right)."""
+    coords = asb.Airfoil(name="a", coordinates=coords).normalize().to_kulfan_airfoil().to_airfoil(n_coordinates_per_side=100).coordinates
     with tempfile.TemporaryDirectory() as tmp:
         write_dat(f"{tmp}/a.dat", coords)
         keys = f"PLOP\nG F\n\nLOAD a.dat\nshape\nNORM\nPANE\nOPER\nCL {cl}\nCPWR cp.txt\n\nQUIT\n"
@@ -86,10 +86,7 @@ def suction_peak(xfoil, coords, cl=1.0):
         x, *_, cp = np.array([[float(v) for v in l.split()] for l in open(f"{tmp}/cp.txt")
                               if l.split() and l.split()[0].lstrip("-").replace(".", "").isdigit()]).T
     i = int(x.argmin())
-    x, s = x[:i + 1][::-1], -cp[:i + 1][::-1]
-    peak = int(np.where(x < 0.1, s, -9).argmax())
-    half = np.flatnonzero(s[peak:] < s[peak] / 2)
-    return s[peak], 100 * (x[peak + half[0]] - x[peak]) if len(half) else np.nan
+    return -cp[:i + 1][x[:i + 1] < 0.1].min()
 
 
 def shuffled_p(x, blunt, n=20000, seed=0):
@@ -103,14 +100,15 @@ def main():
         r = measure(alpha, cl)
         if r:
             shapes.setdefault((where, name), []).append(c)
-            rows.append(dict(set=where, shape=name, Re=Re, nose=nose_height(*c.T), thick=thickness_and_camber(*c.T)[0], **r))
+            thick, camber = thickness_and_camber(*c.T)
+            rows.append(dict(set=where, shape=name, Re=Re, nose=nose_height(*c.T), thick=thick, camber=camber, **r))
     t = pd.DataFrame(rows)
     xfoil = find_xfoil()
-    peaks = {k: np.mean([suction_peak(xfoil, c) for c in {len(v): v for v in cs}.values()], axis=0) for k, cs in shapes.items()}
-    t["peak"], t["half"] = zip(*[peaks[k] for k in zip(t.set, t["shape"])])
+    peaks = {k: np.mean([suction_peak(xfoil, c) for c in {len(v): v for v in cs}.values()]) for k, cs in shapes.items()}
+    t["peak"] = [peaks[k] for k in zip(t.set, t["shape"])]
     t.round(4).to_csv(D / "session_stall_cause_runs.csv", index=False)
-    s = t.groupby(["set", "shape"], sort=False).agg(nose=("nose", "mean"), thick=("thick", "mean"), runs=("stuck", "size"),
-        stuck=("stuck", "sum"), loss=("loss", "mean"), clmax=("clmax", "mean"), peak=("peak", "first"), half=("half", "first")).reset_index()
+    s = t.groupby(["set", "shape"], sort=False).agg(nose=("nose", "mean"), thick=("thick", "mean"), camber=("camber", "mean"), runs=("stuck", "size"),
+        stuck=("stuck", "sum"), loss=("loss", "mean"), clmax=("clmax", "mean"), peak=("peak", "first")).reset_index()
     s["group"], t["group"] = group(s.nose), group(t.nose)
     s.round(4).to_csv(D / "session_stall_cause_shapes.csv", index=False)
     print(len(t), "runs,", len(s), "airfoils,", int(t.stuck.sum()), "stuck runs")
@@ -130,7 +128,8 @@ def main():
     A = auc(b.stuck.values, b.loss.values)
     print(f"7c. blunt airfoils only, {len(b)} runs, {int(b.stuck.sum())} stuck: AUC of the loss {A:.2f} ({lo:.2f} to {hi:.2f}) -> {'PASS' if A >= .7 and lo > .5 else 'FAIL'}")
     r = spearmanr(s.nose, s.peak)[0]
-    print(f"7d. nose height against suction peak at CL 1: Spearman {r:.2f} -> {'PASS' if r <= -.8 else 'FAIL'}; by group {s.groupby('group').peak.median().reindex(GROUPS).round(1).to_dict()}")
+    print(f"7d. nose height against suction peak at CL 1: Spearman {r:.2f} -> {'PASS' if r <= -.8 else 'FAIL'}; by group {s.groupby('group').peak.median().reindex(GROUPS).round(1).to_dict()};"
+          f" camber against suction peak {spearmanr(s.camber, s.peak)[0]:.2f}")
 
 
 if __name__ == "__main__":

@@ -151,6 +151,24 @@ def test_sudden_loss_finds_a_late_collapse():
     assert np.allclose(gentle, (0.05, 0.10)) and np.allclose(sudden_loss(alpha, np.r_[level_then_falls, 0.1 * BACK]), (0.5, 0.5))
 
 
+def test_attached_fraction_of_known_cases():
+    from session_stall_cause import attached
+    line = 0.1 * 12.0                                            # lift at 10 degrees with slope 0.1 and zero lift at -2
+    assert np.allclose(attached(10.0, line * np.array([1, 0.5625, 0.25, 0.1]), 0.1, -2.0), [1, 0.25, 0, 0])
+
+
+def test_suction_peak_of_a_rough_measured_shape():
+    from session_stall_cause import suction_peak
+    from xfoil_runner import find_xfoil
+    assert pd.read_csv(ROOT / "data/session_stall_cause_shapes.csv").peak.max() < 20
+    try:
+        xfoil = find_xfoil()
+    except FileNotFoundError:
+        pytest.skip("no xfoil binary")
+    c = pd.read_csv(ROOT / "data/soartech8_measured_coords.csv").query("dap_name == 'SD5060'")[["x", "y"]].values
+    assert suction_peak(xfoil, c) == pytest.approx(3.0, abs=0.2)
+
+
 def test_entry_7_attached_fraction():
     s = pd.read_csv(ROOT / "data/session_stall_cause_runs.csv").query("stuck")
     assert (len(s), round(s.f_up.median(), 2), round(s.f_back.median(), 2)) == (55, 0.68, 0.25)

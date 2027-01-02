@@ -85,6 +85,10 @@ if __name__ == "__main__":
         lost = d[d.total >= 0.2]
         print(f"3. stuck above {g:.2f}:", counts(d), f"AUC {auc(d.stuck.values, d['drop']):.2f},"
               f" among runs that lost 0.20 in all {auc(lost.stuck.values, lost['drop']):.2f}")
+    lost = clean[clean.total >= 0.3]
+    slow = lost[lost["drop"] < LIMITS[0]]
+    print(f"   clean runs that lost 0.3 or more in all: {len(lost)}, AUC {auc(lost.stuck.values, lost['drop']):.2f};",
+          f"never 0.20 within one degree: {len(slow)}, {int(slow.stuck.sum())} stuck")
     n = clean[clean.nose.notna()].assign(log_re=lambda x: np.log10(x.Re / 1e5)).reset_index(drop=True)
     print("4.", {" + ".join(c): round(left_out_auc(n, ["log_re", *c]), 3) for c in (["nose"], ["drop"], ["total"], ["nose", "drop"])})
     eye = pd.read_csv(D / "session_stall_by_eye.csv")
@@ -97,7 +101,8 @@ if __name__ == "__main__":
                  ("all but S1223", real[real["shape"] != "s1223"])]:
         print(f"   {k}: {len(g)} runs, free by", {d: f"{(g.free <= d).mean():.0%}" for d in (2, 4, 6, 8, 10)},
               f"degrees below stall, median {g.free.median():.1f}, worst {g.free.max():.1f}")
-    fixed = test.assign(stuck=test.stuck & ~test.Re.round().isin(far[far.used == "test"].Re.round()))
+    fixed = test.assign(stuck=test.stuck & ~pd.MultiIndex.from_arrays([test["shape"], test.Re.round()]).isin(
+        list(zip(far["shape"], far.Re.round()))))
     lo, hi = auc_range(fixed, fixed["drop"])
     print(f"   third test without them:", counts(fixed), f"AUC {auc(fixed.stuck.values, fixed['drop']):.2f} ({lo:.2f} to {hi:.2f})")
     a = tested_runs()
